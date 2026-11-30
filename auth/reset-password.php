@@ -23,6 +23,21 @@ if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
 
     if (!$reset) {
         $errorMsg = 'Invalid or expired password reset link.';
+    } else {
+        $userStmt = mysqli_prepare($con, "SELECT id, status FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1");
+        if ($userStmt) {
+            mysqli_stmt_bind_param($userStmt, 's', $reset['email']);
+            mysqli_stmt_execute($userStmt);
+            $userRes = mysqli_stmt_get_result($userStmt);
+            $userRow = $userRes ? mysqli_fetch_assoc($userRes) : null;
+            mysqli_stmt_close($userStmt);
+
+            if (!$userRow || strtolower(trim((string) ($userRow['status'] ?? ''))) !== 'active') {
+                $errorMsg = 'This email is not registered as an active user.';
+            }
+        } else {
+            $errorMsg = 'Unable to verify user account right now.';
+        }
     }
 }
 

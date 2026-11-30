@@ -77,6 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $account = $accountRes ? mysqli_fetch_assoc($accountRes) : null;
     mysqli_stmt_close($accountStmt);
 
+    if (!$account || strtolower(trim((string) ($account['status'] ?? ''))) !== 'active') {
+        $_SESSION['forgot_pw_error'] = 'This email is not registered as an active user.';
+        header('Location: ' . baseUrl('auth/forgot-password.php'));
+        exit;
+    }
+
     $isEligible = false;
     if ($account) {
         $role = strtolower(trim((string) ($account['role'] ?? '')));

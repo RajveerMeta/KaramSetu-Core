@@ -130,13 +130,13 @@ ob_start();
         <?php if ($hasEvents): ?>
             <!-- Tabs -->
             <div class="flex flex-col md:flex-row items-center gap-2 mb-8 border-b border-charcoal/10 pb-4 overflow-x-auto">
-                <button class="user-event-tab bg-forest text-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="all">
+                <button class="user-event-tab bg-white text-forest border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="all">
                     All Events
                 </button>
-                <button class="user-event-tab bg-white text-charcoal hover:bg-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="upcoming">
+                <button class="user-event-tab bg-white text-forest hover:bg-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="upcoming">
                     Upcoming
                 </button>
-                <button class="user-event-tab bg-white text-charcoal hover:bg-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="past">
+                <button class="user-event-tab bg-white text-forest hover:bg-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer" data-tab="past">
                     Past
                 </button>
             </div>
@@ -263,9 +263,9 @@ ob_start();
             <h3 class="text-2xl md:text-4xl font-serif text-forest mb-2">Ticket Confirmed</h3>
             <p class="text-sm text-charcoal-light mb-6">Your ticket is ready for the event. Please present this ID at the venue.</p>
             
-            <div class="bg-ivory border border-gold/30 rounded-xl p-4 md:p-8 mb-6">
+            <div class="bg-ivory border border-gold/30 rounded-xl p-4 md:p-6 mb-6">
                 <span class="block text-xs font-bold text-gold uppercase tracking-widest mb-2">Ticket ID</span>
-                <span class="block text-2xl md:text-4xl font-mono font-bold text-charcoal tracking-widest" id="ticketModalIdDisplay"></span>
+                <span class="block text-xl md:text-2xl font-mono font-bold text-charcoal tracking-wider break-all" id="ticketModalIdDisplay"></span>
             </div>
             
             <button type="button" class="ticket-modal-close-btn w-full bg-forest text-ivory hover:bg-forest-light px-4 py-3 rounded-xl font-bold transition-colors cursor-pointer">
@@ -289,7 +289,7 @@ document.addEventListener('DOMContentLoaded', function() {
             tabs.forEach(function(b) {
                 b.className = 'user-event-tab bg-white text-charcoal hover:bg-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer';
             });
-            this.className = 'user-event-tab bg-forest text-ivory border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer';
+            this.className = 'user-event-tab bg-forest text-gold border border-gold/20 px-6 py-2.5 rounded-full font-bold text-sm transition-colors whitespace-nowrap cursor-pointer';
             
             var visible = 0;
             items.forEach(function(item) {
@@ -321,6 +321,14 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modal) modal.style.display = 'none';
         });
     });
+
+    if (modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                modal.style.display = 'none';
+            }
+        });
+    }
 
     var clearBtn = document.getElementById('userEventsClearBtn');
     if (clearBtn) {

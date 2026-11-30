@@ -906,7 +906,7 @@ ob_start();
 
                                 <?php
                                 $documentType = $documentInput['type'];
-                                $currentDocument = $existingDocuments[$documentType] ?? null;
+                                $currentDocument = $existingDocuments[$documentType] ?? ($documentType === 'other' ? ($existingDocuments['pan_card'] ?? null) : null);
                                 ?>
 
                                 <div class="bg-ivory/30 p-5 rounded-xl border border-charcoal/10">

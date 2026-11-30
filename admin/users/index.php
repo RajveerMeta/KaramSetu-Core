@@ -10,13 +10,87 @@ ob_start();
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
     <!-- Page Header -->
-    <div class="mb-8">
-        <h1 class="text-3xl font-serif font-bold text-forest mb-2">
-            User Management
-        </h1>
-        <p class="text-charcoal-light max-w-2xl">
-            View registered users, monitor account activity, and manage user access.
-        </p>
+    <div class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-serif font-bold text-forest mb-2">
+                User Management
+            </h1>
+            <p class="text-charcoal-light max-w-2xl">
+                View registered users, monitor account activity, and manage user access.
+            </p>
+        </div>
+        <button type="button"
+            onclick="document.getElementById('addUserFormCard').classList.toggle('hidden')"
+            class="px-5 py-2.5 bg-forest text-white text-sm font-semibold rounded-lg hover:bg-forest-dark transition-colors self-start sm:self-auto">
+            + Add User
+        </button>
+    </div>
+
+    <!-- Add User Form -->
+    <div id="addUserFormCard" class="hidden bg-white rounded-xl border border-charcoal/10 shadow-sm p-6 mb-8">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-serif font-bold text-forest">Add New User</h2>
+            <button type="button"
+                onclick="document.getElementById('addUserFormCard').classList.add('hidden')"
+                class="text-sm text-charcoal-light hover:text-charcoal">
+                Close
+            </button>
+        </div>
+        <form method="POST" action="<?= e(baseUrl('admin/users/index.php')) ?>" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label for="add_name" class="block text-xs font-medium text-charcoal-light mb-1">Full Name</label>
+                <input type="text" name="name" id="add_name" required
+                    placeholder="Enter full name"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+            <div>
+                <label for="add_email" class="block text-xs font-medium text-charcoal-light mb-1">Email Address</label>
+                <input type="email" name="email" id="add_email" required
+                    placeholder="Enter email address"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+            <div>
+                <label for="add_phone" class="block text-xs font-medium text-charcoal-light mb-1">Phone</label>
+                <input type="text" name="phone" id="add_phone" required
+                    placeholder="Enter phone number"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+            <div>
+                <label for="add_password" class="block text-xs font-medium text-charcoal-light mb-1">Password</label>
+                <input type="password" name="password" id="add_password" required
+                    placeholder="Enter password"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+            <div>
+                <label for="add_role" class="block text-xs font-medium text-charcoal-light mb-1">Role</label>
+                <select name="role" id="add_role"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md text-sm bg-white">
+                    <option value="user">User</option>
+                    <option value="ngo">NGO</option>
+                    <option value="admin">Admin</option>
+                </select>
+            </div>
+            <div>
+                <label for="add_status" class="block text-xs font-medium text-charcoal-light mb-1">Status</label>
+                <select name="status" id="add_status"
+                    class="w-full px-4 py-2 border border-charcoal/20 rounded-md text-sm bg-white">
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                    <option value="pending">Pending</option>
+                </select>
+            </div>
+            <div class="md:col-span-3 flex justify-end gap-2 pt-2">
+                <button type="button"
+                    onclick="document.getElementById('addUserFormCard').classList.add('hidden')"
+                    class="px-4 py-2 bg-ivory-dark text-charcoal text-sm font-medium rounded-md hover:bg-gold/20 border border-charcoal/10">
+                    Cancel
+                </button>
+                <button type="submit" name="add_user"
+                    class="px-5 py-2 bg-forest text-white text-sm font-medium rounded-md hover:bg-forest-dark">
+                    Create User
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- Alert -->

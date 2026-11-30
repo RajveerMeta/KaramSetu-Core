@@ -66,23 +66,63 @@ if (isset($_POST['create_cause'])) {
         !checkdate((int) substr($end_date, 5, 2), (int) substr($end_date, 8, 2), (int) substr($end_date, 0, 4))
     ) {
         $errorMsg = "Please enter valid dates.";
+    } elseif ($start_date < date('Y-m-d') || $end_date < date('Y-m-d')) {
+        $errorMsg = "Start date and end date cannot be in the past.";
     } elseif ($end_date < $start_date) {
         $errorMsg = "End date cannot be earlier than start date.";
     } else {
         $target_amount = (float) $target;
 
+        $cause_image = null;
+        if (isset($_FILES['cause_image']) && $_FILES['cause_image']['error'] !== UPLOAD_ERR_NO_FILE) {
+            if ($_FILES['cause_image']['error'] !== UPLOAD_ERR_OK) {
+                $errorMsg = "Image upload failed. Please try again.";
+            } else {
+                $imgName = $_FILES['cause_image']['name'];
+                $imgTmp  = $_FILES['cause_image']['tmp_name'];
+                $imgSize = $_FILES['cause_image']['size'];
+                $imgExt  = strtolower(pathinfo($imgName, PATHINFO_EXTENSION));
+                $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+                $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mimeType = $finfo ? finfo_file($finfo, $imgTmp) : '';
+                if ($finfo) {
+                    finfo_close($finfo);
+                }
+
+                if (!in_array($imgExt, $allowedExts, true) || !in_array($mimeType, $allowedMimes, true)) {
+                    $errorMsg = "Only valid JPG, JPEG, PNG, and WEBP images are allowed.";
+                } elseif ($imgSize > 2 * 1024 * 1024) {
+                    $errorMsg = "Image size must be less than 2MB.";
+                } else {
+                    $uploadDir = __DIR__ . '/../uploads/causes/';
+                    if (!is_dir($uploadDir)) {
+                        mkdir($uploadDir, 0777, true);
+                    }
+                    $newImgName = 'cause_' . time() . '_' . rand(100, 999) . '.' . $imgExt;
+                    if (move_uploaded_file($imgTmp, $uploadDir . $newImgName)) {
+                        $cause_image = $newImgName;
+                    } else {
+                        $errorMsg = "Failed to save the uploaded image.";
+                    }
+                }
+            }
+        }
+
+        if ($errorMsg === '') {
         $stmt = mysqli_prepare(
             $con,
             "INSERT INTO causes
             (ngo_id, title, category, target_amount, short_description,
-             detailed_description, start_date, end_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+             detailed_description, start_date, end_date, cause_image)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
 
         if ($stmt) {
             mysqli_stmt_bind_param(
                 $stmt,
-                "issdssss",
+                "issdsssss",
                 $ngo_id,
                 $title,
                 $category,
@@ -90,7 +130,8 @@ if (isset($_POST['create_cause'])) {
                 $short_desc,
                 $long_desc,
                 $start_date,
-                $end_date
+                $end_date,
+                $cause_image
             );
 
             if (mysqli_stmt_execute($stmt)) {
@@ -112,12 +153,19 @@ if (isset($_POST['create_cause'])) {
                 $end_date = "";
 $accepted_types = [];
             } else {
+                if ($cause_image !== null && file_exists(__DIR__ . '/../uploads/causes/' . $cause_image)) {
+                    @unlink(__DIR__ . '/../uploads/causes/' . $cause_image);
+                }
                 $errorMsg = "Unable to create the cause. Please try again.";
             }
 
             mysqli_stmt_close($stmt);
         } else {
+            if ($cause_image !== null && file_exists(__DIR__ . '/../uploads/causes/' . $cause_image)) {
+                @unlink(__DIR__ . '/../uploads/causes/' . $cause_image);
+            }
             $errorMsg = "Unable to prepare the database query.";
+        }
         }
     }
 }
@@ -161,7 +209,7 @@ ob_start();
                 </div>
             <?php endif; ?>
 
-            <form id="causeForm" method="POST" class="space-y-6 validation-form" novalidate>
+            <form id="causeForm" method="POST" enctype="multipart/form-data" class="space-y-6 validation-form" novalidate>
 
                 <div class="space-y-4">
 
@@ -251,6 +299,7 @@ ob_start();
                             <input type="date" id="start_date" name="start_date"
                                    value="<?= htmlspecialchars($start_date) ?>" required
                                    class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
+
                         </div>
 
                         <div>
@@ -259,10 +308,19 @@ ob_start();
                             </label>
                             <input type="date" id="end_date" name="end_date"
                                    value="<?= htmlspecialchars($end_date) ?>" required
-                                   class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
+                               class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
                         </div>
                     </div>
 
+                </div>
+
+                <div>
+                    <label for="cause_image" class="block text-sm font-bold text-charcoal mb-1">
+                        Cause Banner Image
+                    </label>
+                    <input type="file" id="cause_image" name="cause_image" accept=".jpg,.jpeg,.png,.webp"
+                           class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
+                    <p class="text-xs text-charcoal-light mt-1">Optional. Allowed: JPG, JPEG, PNG, WEBP (Max 2MB)</p>
                 </div>
 
                 <div class="flex flex-col md:flex-row flex-wrap gap-4 pt-4 border-t border-charcoal/10 mt-8">

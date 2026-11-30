@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
+$ngoId = '';
 ob_start();
 ?>
 
@@ -345,9 +346,6 @@ ob_start();
 
                 <!-- Submit Area -->
                 <div class="border-t border-gold/20 pt-8 mt-12 flex flex-col sm:flex-row items-center justify-end space-y-4 sm:space-y-0 sm:space-x-4">
-                    <button type="button" class="w-full sm:w-auto px-6 py-3 text-sm font-bold text-forest bg-ivory border border-gold/30 hover:bg-gold/10 hover:border-gold rounded-full transition-colors">
-                        Save as Draft
-                    </button>
                     <button type="submit" name="register_ngo"
                     class="w-full sm:w-auto px-10 py-3 text-sm font-bold text-white bg-forest hover:bg-forest-dark shadow-md hover:shadow-lg rounded-full transition-all">
                         Submit Application

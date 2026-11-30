@@ -4,6 +4,102 @@ require_once __DIR__ . '/../../../includes/functions.php';
 requireAdmin();
 require_once __DIR__ . '/../../db_config.php';
 
+// Add new user (any role)
+if (isset($_POST['add_user'])) {
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $password = (string) ($_POST['password'] ?? '');
+    $role = strtolower(trim((string) ($_POST['role'] ?? 'user')));
+    $status = strtolower(trim((string) ($_POST['status'] ?? 'active')));
+
+    if ($name === '' || $email === '' || $phone === '' || $password === '') {
+        $_SESSION['user_message'] = 'All fields are required to add a user.';
+        $_SESSION['user_message_type'] = 'error';
+        header('Location: ' . baseUrl('admin/users/index.php'));
+        exit;
+    }
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['user_message'] = 'Please enter a valid email address.';
+        $_SESSION['user_message_type'] = 'error';
+        header('Location: ' . baseUrl('admin/users/index.php'));
+        exit;
+    }
+
+    if (!in_array($role, ['user', 'ngo', 'admin'], true)) {
+        $_SESSION['user_message'] = 'Invalid role selected.';
+        $_SESSION['user_message_type'] = 'error';
+        header('Location: ' . baseUrl('admin/users/index.php'));
+        exit;
+    }
+
+    if (!in_array($status, ['active', 'inactive', 'pending'], true)) {
+        $_SESSION['user_message'] = 'Invalid status selected.';
+        $_SESSION['user_message_type'] = 'error';
+        header('Location: ' . baseUrl('admin/users/index.php'));
+        exit;
+    }
+
+    $checkStmt = mysqli_prepare($con, 'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1');
+    if ($checkStmt) {
+        mysqli_stmt_bind_param($checkStmt, 's', $email);
+        mysqli_stmt_execute($checkStmt);
+        $checkRes = mysqli_stmt_get_result($checkStmt);
+        $exists = $checkRes && mysqli_num_rows($checkRes) > 0;
+        mysqli_stmt_close($checkStmt);
+
+        if ($exists) {
+            $_SESSION['user_message'] = 'Email is already registered.';
+            $_SESSION['user_message_type'] = 'error';
+            header('Location: ' . baseUrl('admin/users/index.php'));
+            exit;
+        }
+    }
+
+    mysqli_begin_transaction($con);
+
+    $insertStmt = mysqli_prepare(
+        $con,
+        'INSERT INTO users (name, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+
+    if ($insertStmt) {
+        mysqli_stmt_bind_param($insertStmt, 'ssssss', $name, $email, $phone, $password, $role, $status);
+        $inserted = mysqli_stmt_execute($insertStmt);
+        $newUserId = mysqli_insert_id($con);
+        mysqli_stmt_close($insertStmt);
+
+        if ($inserted && $newUserId > 0) {
+            $profileOk = true;
+            if ($role === 'user') {
+                $profStmt = mysqli_prepare($con, 'INSERT INTO user_profiles (user_id) VALUES (?)');
+                if ($profStmt) {
+                    mysqli_stmt_bind_param($profStmt, 'i', $newUserId);
+                    $profileOk = mysqli_stmt_execute($profStmt);
+                    mysqli_stmt_close($profStmt);
+                } else {
+                    $profileOk = false;
+                }
+            }
+
+            if ($profileOk) {
+                mysqli_commit($con);
+                $_SESSION['user_message'] = 'User added successfully with role "' . $role . '".';
+                $_SESSION['user_message_type'] = 'success';
+                header('Location: ' . baseUrl('admin/users/index.php'));
+                exit;
+            }
+        }
+    }
+
+    mysqli_rollback($con);
+    $_SESSION['user_message'] = 'Unable to add user. Please try again.';
+    $_SESSION['user_message_type'] = 'error';
+    header('Location: ' . baseUrl('admin/users/index.php'));
+    exit;
+}
+
 // Update user status
 if (isset($_POST['update_status'])) {
     $userId = (int) $_POST['user_id'];

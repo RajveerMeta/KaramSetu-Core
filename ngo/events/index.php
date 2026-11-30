@@ -13,6 +13,10 @@ $ngo_id = 0;
 $upcomingEvents = [];
 $pastEvents = [];
 
+$eventActionMsg = $_SESSION['ngo_event_msg'] ?? '';
+$eventActionType = $_SESSION['ngo_event_type'] ?? '';
+unset($_SESSION['ngo_event_msg'], $_SESSION['ngo_event_type']);
+
 if ($user_id > 0) {
 
     // Get NGO ID
@@ -25,6 +29,82 @@ if ($user_id > 0) {
     }
 
     if ($ngo_id > 0) {
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['delete_event_id'])) {
+            $deleteEventId = (int) $_POST['delete_event_id'];
+
+            if ($deleteEventId > 0) {
+                $chkStmt = mysqli_prepare($con, "SELECT id, event_image FROM events WHERE id = ? AND ngo_id = ? LIMIT 1");
+                mysqli_stmt_bind_param($chkStmt, 'ii', $deleteEventId, $ngo_id);
+                mysqli_stmt_execute($chkStmt);
+                $chkRes = mysqli_stmt_get_result($chkStmt);
+                $eventRow = $chkRes ? mysqli_fetch_assoc($chkRes) : null;
+                mysqli_stmt_close($chkStmt);
+
+                if (!$eventRow) {
+                    $_SESSION['ngo_event_msg'] = 'Event not found or access denied.';
+                    $_SESSION['ngo_event_type'] = 'error';
+                } else {
+                    $bkStmt = mysqli_prepare($con, "SELECT COUNT(*) AS total FROM event_bookings WHERE event_id = ? AND booking_status IN ('confirmed', 'attended')");
+                    mysqli_stmt_bind_param($bkStmt, 'i', $deleteEventId);
+                    mysqli_stmt_execute($bkStmt);
+                    $activeBookings = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($bkStmt))['total'] ?? 0);
+                    mysqli_stmt_close($bkStmt);
+
+                    $volStmt = mysqli_prepare($con, "SELECT COUNT(*) AS total FROM volunteer_activities WHERE event_id = ? AND status != 'cancelled'");
+                    mysqli_stmt_bind_param($volStmt, 'i', $deleteEventId);
+                    mysqli_stmt_execute($volStmt);
+                    $activeVolunteers = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($volStmt))['total'] ?? 0);
+                    mysqli_stmt_close($volStmt);
+
+                    if ($activeBookings > 0 || $activeVolunteers > 0) {
+                        $_SESSION['ngo_event_msg'] = 'Cannot delete an event with active ticket bookings or registered volunteers.';
+                        $_SESSION['ngo_event_type'] = 'error';
+                    } else {
+                        mysqli_begin_transaction($con);
+                        try {
+                            $delBk = mysqli_prepare($con, "DELETE FROM event_bookings WHERE event_id = ?");
+                            mysqli_stmt_bind_param($delBk, 'i', $deleteEventId);
+                            mysqli_stmt_execute($delBk);
+                            mysqli_stmt_close($delBk);
+
+                            $delVol = mysqli_prepare($con, "DELETE FROM volunteer_activities WHERE event_id = ?");
+                            mysqli_stmt_bind_param($delVol, 'i', $deleteEventId);
+                            mysqli_stmt_execute($delVol);
+                            mysqli_stmt_close($delVol);
+
+                            $delEv = mysqli_prepare($con, "DELETE FROM events WHERE id = ? AND ngo_id = ? LIMIT 1");
+                            mysqli_stmt_bind_param($delEv, 'ii', $deleteEventId, $ngo_id);
+                            $deleted = mysqli_stmt_execute($delEv) && mysqli_stmt_affected_rows($delEv) === 1;
+                            mysqli_stmt_close($delEv);
+
+                            if (!$deleted) {
+                                throw new Exception('Delete failed.');
+                            }
+
+                            mysqli_commit($con);
+
+                            if (!empty($eventRow['event_image']) && strpos($eventRow['event_image'], 'uploads/events/') === 0) {
+                                $imgPath = __DIR__ . '/../../' . $eventRow['event_image'];
+                                if (is_file($imgPath)) {
+                                    @unlink($imgPath);
+                                }
+                            }
+
+                            $_SESSION['ngo_event_msg'] = 'Event deleted successfully.';
+                            $_SESSION['ngo_event_type'] = 'success';
+                        } catch (Throwable $e) {
+                            mysqli_rollback($con);
+                            $_SESSION['ngo_event_msg'] = 'Unable to delete event. Please try again.';
+                            $_SESSION['ngo_event_type'] = 'error';
+                        }
+                    }
+                }
+            }
+
+            header('Location: ' . baseUrl('ngo/events/index.php'));
+            exit;
+        }
 
         // Get upcoming events
         $upcomingQuery = "
@@ -96,6 +176,11 @@ ob_start();
 
         </div>
 
+        <?php if ($eventActionMsg !== ''): ?>
+            <div class="mb-6 p-4 rounded-xl <?= $eventActionType === 'success' ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700' ?>">
+                <?= e($eventActionMsg) ?>
+            </div>
+        <?php endif; ?>
 
         <!-- UPCOMING EVENTS -->
         <h2 class="text-xl md:text-2xl font-serif font-bold text-forest mb-6">
@@ -207,6 +292,14 @@ ob_start();
                                class="w-full sm:flex-1 min-w-0 text-center bg-white text-gold font-bold py-2 px-3 rounded-xl hover:bg-gold/5 transition-colors border border-gold/30 text-sm">
                                 Edit
                             </a>
+
+                            <form method="POST" action="<?= baseUrl('ngo/events/index.php') ?>" onsubmit="return confirm('Are you sure you want to delete this event?');" class="w-full sm:flex-1 min-w-0">
+                                <input type="hidden" name="delete_event_id" value="<?= (int) $event['id'] ?>">
+                                <button type="submit"
+                                        class="w-full text-center bg-red-50 text-red-600 font-bold py-2 px-3 rounded-xl hover:bg-red-100 transition-colors border border-red-200 text-sm cursor-pointer">
+                                    Delete
+                                </button>
+                            </form>
 
                         </div>
 
@@ -333,6 +426,14 @@ ob_start();
                                class="w-full sm:flex-1 min-w-0 text-center bg-ivory text-charcoal font-bold py-2 px-3 rounded-xl hover:bg-charcoal/5 transition-colors border border-charcoal/10 text-sm">
                                 View Details
                             </a>
+
+                            <form method="POST" action="<?= baseUrl('ngo/events/index.php') ?>" onsubmit="return confirm('Are you sure you want to delete this event?');" class="w-full sm:flex-1 min-w-0">
+                                <input type="hidden" name="delete_event_id" value="<?= (int) $event['id'] ?>">
+                                <button type="submit"
+                                        class="w-full text-center bg-red-50 text-red-600 font-bold py-2 px-3 rounded-xl hover:bg-red-100 transition-colors border border-red-200 text-sm cursor-pointer">
+                                    Delete
+                                </button>
+                            </form>
 
                         </div>
 

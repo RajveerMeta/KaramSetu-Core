@@ -554,3 +554,92 @@ if (!function_exists('syncUserKarmaBalance')) {
     }
 }
 
+if (!function_exists('handleNgoDonationAction')) {
+    function handleNgoDonationAction($con, $ngo_id, $contribId, $action) {
+        $ngo_id = (int)$ngo_id;
+        $contribId = (int)$contribId;
+        if ($contribId <= 0 || $ngo_id <= 0) {
+            return ['msg' => 'Contribution not found or access denied.', 'type' => 'error'];
+        }
+
+        mysqli_begin_transaction($con);
+        $cCheck = mysqli_query($con, "SELECT c.*, n.name AS ngo_name FROM contributions c INNER JOIN ngos n ON n.id = c.ngo_id WHERE c.id = $contribId AND c.ngo_id = $ngo_id LIMIT 1 FOR UPDATE");
+        if (!$cCheck || mysqli_num_rows($cCheck) === 0) {
+            mysqli_rollback($con);
+            return ['msg' => 'Contribution not found or access denied.', 'type' => 'error'];
+        }
+
+        $cRow = mysqli_fetch_assoc($cCheck);
+        $donorUserId = !empty($cRow['user_id']) ? (int)$cRow['user_id'] : 0;
+        $cType = $cRow['contribution_type'];
+
+        if ($cType === 'money') {
+            mysqli_rollback($con);
+            return ['msg' => 'Payment status cannot be modified manually. Monetary donations are reconciled automatically.', 'type' => 'error'];
+        }
+
+        if ($action === 'mark_received') {
+            if ($cRow['fulfillment_status'] !== 'pending') {
+                mysqli_rollback($con);
+                return ['msg' => 'Invalid status transition. Only pending contributions can be marked as received.', 'type' => 'error'];
+            }
+            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'received', updated_at = NOW() WHERE id = $contribId");
+            if (!$up) {
+                mysqli_rollback($con);
+                return ['msg' => 'Failed to update contribution status.', 'type' => 'error'];
+            }
+            $awarded = 0;
+            if ($donorUserId > 0) {
+                $pts = 50;
+                if (awardKarmaPoints($donorUserId, $pts, 'donation_resource', $contribId, "Karma points for " . ucfirst($cType) . " donation to " . ($cRow['ngo_name'] ?? 'NGO'))) {
+                    $awarded = $pts;
+                }
+            }
+            mysqli_commit($con);
+            return ['msg' => ucfirst($cType) . " contribution marked as received!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : ""), 'type' => 'success'];
+        }
+
+        if ($action === 'mark_completed' || $action === 'verify_resource') {
+            if (!in_array($cRow['fulfillment_status'], ['pending', 'received'], true)) {
+                mysqli_rollback($con);
+                return ['msg' => 'Invalid status transition. Completed or cancelled contributions cannot be modified.', 'type' => 'error'];
+            }
+            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'completed', updated_at = NOW() WHERE id = $contribId");
+            if (!$up) {
+                mysqli_rollback($con);
+                return ['msg' => 'Failed to update contribution status.', 'type' => 'error'];
+            }
+            $awarded = 0;
+            if ($donorUserId > 0) {
+                $pts = 50;
+                if (awardKarmaPoints($donorUserId, $pts, 'donation_resource', $contribId, "Karma points for " . ucfirst($cType) . " donation to " . ($cRow['ngo_name'] ?? 'NGO'))) {
+                    $awarded = $pts;
+                }
+            }
+            mysqli_commit($con);
+            return ['msg' => ucfirst($cType) . " contribution marked as completed!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : ""), 'type' => 'success'];
+        }
+
+        if ($action === 'cancel_resource' || $action === 'cancel_contribution') {
+            if ($cRow['fulfillment_status'] === 'cancelled') {
+                mysqli_rollback($con);
+                return ['msg' => 'Contribution is already cancelled.', 'type' => 'error'];
+            }
+            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'cancelled', updated_at = NOW() WHERE id = $contribId");
+            if (!$up) {
+                mysqli_rollback($con);
+                return ['msg' => 'Failed to cancel contribution.', 'type' => 'error'];
+            }
+            $reversed = false;
+            if ($donorUserId > 0 && reverseKarmaPoints($donorUserId, 'donation_resource', $contribId, "Points reversed due to cancellation of contribution #" . $cRow['contribution_reference'])) {
+                $reversed = true;
+            }
+            mysqli_commit($con);
+            return ['msg' => "Contribution has been cancelled." . ($reversed ? " Awarded Karma points have been reversed." : ""), 'type' => 'success'];
+        }
+
+        mysqli_rollback($con);
+        return ['msg' => 'Unrecognized action requested.', 'type' => 'error'];
+    }
+}
+

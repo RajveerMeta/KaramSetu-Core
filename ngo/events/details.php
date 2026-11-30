@@ -75,8 +75,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['complete_volu
         $hoursInput = 4.0;
     }
 
-    // Verify activity belongs to this event and this NGO
-    $chkStmt = mysqli_prepare($con, "SELECT va.*, u.name AS volunteer_name FROM volunteer_activities va INNER JOIN users u ON u.id = va.user_id WHERE va.id = ? AND va.ngo_id = ? AND va.event_id = ? AND va.status = 'registered' LIMIT 1");
+    mysqli_begin_transaction($con);
+
+    // Verify activity belongs to this event and this NGO with row lock
+    $chkStmt = mysqli_prepare($con, "SELECT va.*, u.name AS volunteer_name FROM volunteer_activities va INNER JOIN users u ON u.id = va.user_id WHERE va.id = ? AND va.ngo_id = ? AND va.event_id = ? AND va.status = 'registered' LIMIT 1 FOR UPDATE");
     mysqli_stmt_bind_param($chkStmt, "iii", $volId, $ngo_id, $eventId);
     mysqli_stmt_execute($chkStmt);
     $chkRes = mysqli_stmt_get_result($chkStmt);
@@ -86,30 +88,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['complete_volu
         $volUserId = (int)$volData['user_id'];
         $karmaPoints = 120; // 120 Karma points for volunteer activity
 
-        mysqli_begin_transaction($con);
-
         // 1. Update activity status
         $upStmt = mysqli_prepare($con, "UPDATE volunteer_activities SET status = 'completed', hours_completed = ?, karma_points_awarded = ?, updated_at = NOW() WHERE id = ?");
         mysqli_stmt_bind_param($upStmt, "dii", $hoursInput, $karmaPoints, $volId);
         $upOk = mysqli_stmt_execute($upStmt);
 
-        // 2. Prevent duplicate in karma_transactions
-        $dupStmt = mysqli_prepare($con, "SELECT id FROM karma_transactions WHERE user_id = ? AND source_type = 'volunteering' AND source_id = ? LIMIT 1");
-        mysqli_stmt_bind_param($dupStmt, "ii", $volUserId, $volId);
-        mysqli_stmt_execute($dupStmt);
-        $dupRes = mysqli_stmt_get_result($dupStmt);
-
-        if ($dupRes && mysqli_num_rows($dupRes) === 0) {
-            $desc = "Karma points for volunteering: " . $volData['title'];
-            $insKarma = mysqli_prepare($con, "INSERT INTO karma_transactions (user_id, points, source_type, source_id, description, created_at) VALUES (?, ?, 'volunteering', ?, ?, NOW())");
-            mysqli_stmt_bind_param($insKarma, "iiis", $volUserId, $karmaPoints, $volId, $desc);
-            mysqli_stmt_execute($insKarma);
-
-            // 3. Update user_profiles karma_points
-            $upProf = mysqli_prepare($con, "INSERT INTO user_profiles (user_id, karma_points, created_at, updated_at) VALUES (?, ?, NOW(), NOW()) ON DUPLICATE KEY UPDATE karma_points = karma_points + ?, updated_at = NOW()");
-            mysqli_stmt_bind_param($upProf, "iii", $volUserId, $karmaPoints, $karmaPoints);
-            mysqli_stmt_execute($upProf);
-        }
+        // 2. Award Karma points via shared helper
+        $desc = "Karma points for volunteering: " . $volData['title'];
+        awardKarmaPoints($con, $volUserId, $karmaPoints, 'volunteering', $volId, $desc);
 
         if ($upOk) {
             mysqli_commit($con);
@@ -121,7 +107,51 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['complete_volu
             $_SESSION['vol_action_type'] = 'error';
         }
     } else {
+        mysqli_rollback($con);
         $_SESSION['vol_action_message'] = "Volunteer activity record not found or already completed.";
+        $_SESSION['vol_action_type'] = 'error';
+    }
+
+    header("Location: " . baseUrl('ngo/events/details.php?id=' . $eventId));
+    exit;
+}
+
+// CANCEL VOLUNTEER ACTIVITY & REVERSE KARMA IF COMPLETED
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cancel_volunteer_id'])) {
+    $volId = (int)$_POST['cancel_volunteer_id'];
+
+    mysqli_begin_transaction($con);
+
+    $chkStmt = mysqli_prepare($con, "SELECT va.*, u.name AS volunteer_name FROM volunteer_activities va INNER JOIN users u ON u.id = va.user_id WHERE va.id = ? AND va.ngo_id = ? AND va.event_id = ? AND va.status IN ('registered', 'completed') LIMIT 1 FOR UPDATE");
+    mysqli_stmt_bind_param($chkStmt, "iii", $volId, $ngo_id, $eventId);
+    mysqli_stmt_execute($chkStmt);
+    $chkRes = mysqli_stmt_get_result($chkStmt);
+
+    if ($chkRes && mysqli_num_rows($chkRes) > 0) {
+        $volData = mysqli_fetch_assoc($chkRes);
+        $volUserId = (int)$volData['user_id'];
+        $wasCompleted = ($volData['status'] === 'completed');
+
+        $upStmt = mysqli_prepare($con, "UPDATE volunteer_activities SET status = 'cancelled', updated_at = NOW() WHERE id = ?");
+        mysqli_stmt_bind_param($upStmt, "i", $volId);
+        $upOk = mysqli_stmt_execute($upStmt);
+
+        if ($upOk && $wasCompleted && (int)$volData['karma_points_awarded'] > 0) {
+            reverseKarmaPoints($con, $volUserId, 'volunteering', $volId, "Reversed Karma for cancelled volunteering: " . $volData['title']);
+        }
+
+        if ($upOk) {
+            mysqli_commit($con);
+            $_SESSION['vol_action_message'] = "Volunteer activity cancelled" . ($wasCompleted ? " and Karma points reversed." : ".");
+            $_SESSION['vol_action_type'] = 'success';
+        } else {
+            mysqli_rollback($con);
+            $_SESSION['vol_action_message'] = "Failed to cancel volunteer activity.";
+            $_SESSION['vol_action_type'] = 'error';
+        }
+    } else {
+        mysqli_rollback($con);
+        $_SESSION['vol_action_message'] = "Volunteer activity record not found or already cancelled.";
         $_SESSION['vol_action_type'] = 'error';
     }
 
@@ -133,8 +163,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['complete_volu
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['verify_attendance_booking_id'])) {
     $bookingId = (int)$_POST['verify_attendance_booking_id'];
 
-    // Verify booking belongs to this event
-    $chkStmt = mysqli_prepare($con, "SELECT eb.*, u.name AS attendee_name FROM event_bookings eb INNER JOIN users u ON u.id = eb.user_id WHERE eb.id = ? AND eb.event_id = ? AND eb.booking_status = 'confirmed' LIMIT 1");
+    mysqli_begin_transaction($con);
+
+    // Verify booking belongs to this event with row lock
+    $chkStmt = mysqli_prepare($con, "SELECT eb.*, u.name AS attendee_name FROM event_bookings eb INNER JOIN users u ON u.id = eb.user_id WHERE eb.id = ? AND eb.event_id = ? AND eb.booking_status = 'confirmed' LIMIT 1 FOR UPDATE");
     if ($chkStmt) {
         mysqli_stmt_bind_param($chkStmt, "ii", $bookingId, $eventId);
         mysqli_stmt_execute($chkStmt);
@@ -144,8 +176,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['verify_attend
             $bData = mysqli_fetch_assoc($chkRes);
             $attendeeUserId = (int)$bData['user_id'];
             $eventTitle = $event['title'] ?? 'Event';
-
-            mysqli_begin_transaction($con);
 
             // Update booking_status to 'attended'
             $upStmt = mysqli_prepare($con, "UPDATE event_bookings SET booking_status = 'attended', updated_at = NOW() WHERE id = ?");
@@ -191,7 +221,7 @@ if ($vListRes) {
 
 // FETCH TICKET BOOKINGS
 $bookings = [];
-$bkStmt = mysqli_prepare($con, "SELECT eb.*, u.name AS attendee_name, u.email AS attendee_email FROM event_bookings eb INNER JOIN users u ON u.id = eb.user_id WHERE eb.event_id = ? ORDER BY eb.created_at DESC LIMIT 10");
+$bkStmt = mysqli_prepare($con, "SELECT eb.*, u.name AS attendee_name, u.email AS attendee_email FROM event_bookings eb INNER JOIN users u ON u.id = eb.user_id WHERE eb.event_id = ? ORDER BY eb.created_at DESC");
 mysqli_stmt_bind_param($bkStmt, "i", $eventId);
 mysqli_stmt_execute($bkStmt);
 $bkRes = mysqli_stmt_get_result($bkStmt);
@@ -317,17 +347,23 @@ $status = $event ? $event['status'] : '';
 
                     </div>
 
-                    <?php if ($status === 'upcoming'): ?>
-
-                        <div class="shrink-0">
+                    <div class="shrink-0 flex flex-wrap items-center gap-3">
+                        <?php if ($status === 'upcoming'): ?>
                             <a href="<?= baseUrl('ngo/events/edit.php?id=' . $eventId) ?>"
                                class="inline-block bg-forest text-white border border-gold hover:bg-gold hover:text-forest transition-colors rounded-full font-bold py-2.5 px-6">
 
                                 Edit Event
                             </a>
-                        </div>
+                        <?php endif; ?>
 
-                    <?php endif; ?>
+                        <form method="POST" action="<?= baseUrl('ngo/events/index.php') ?>" onsubmit="return confirm('Are you sure you want to delete this event?');" class="inline-block">
+                            <input type="hidden" name="delete_event_id" value="<?= (int) $eventId ?>">
+                            <button type="submit"
+                                    class="inline-block bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition-colors rounded-full font-bold py-2.5 px-6 cursor-pointer">
+                                Delete Event
+                            </button>
+                        </form>
+                    </div>
 
                 </div>
             </div>

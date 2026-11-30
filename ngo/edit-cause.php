@@ -104,6 +104,22 @@ if (isset($_POST['update_cause'])) {
         $long_desc_esc = mysqli_real_escape_string($con, trim($long_desc));
         $start_date_esc = mysqli_real_escape_string($con, trim($start_date));
         $end_date_esc = mysqli_real_escape_string($con, trim($end_date));
+        $status_input = $_POST['status'] ?? $users['status'];
+        $allowed_statuses = ['active', 'completed', 'suspended'];
+        $status_esc = in_array($status_input, $allowed_statuses, true) ? $status_input : $users['status'];
+
+        $updateQuery = "UPDATE causes SET
+                        title = '$title_esc',
+                        category = '$category_esc',
+                        target_amount = $target_val,
+                        short_description = '$short_desc_esc',
+                        detailed_description = '$long_desc_esc',
+                        start_date = '$start_date_esc',
+                        end_date = '$end_date_esc',
+                        status = '$status_esc'
+                        WHERE id = $id
+                        AND ngo_id = $ngo_id";
+        /*
 
         $updateQuery = "UPDATE causes SET
                         title = '$title_esc',
@@ -114,7 +130,7 @@ if (isset($_POST['update_cause'])) {
                         start_date = '$start_date_esc',
                         end_date = '$end_date_esc'
                         WHERE id = $id
-                        AND ngo_id = $ngo_id";
+                        AND ngo_id = $ngo_id"; */
 
         if (mysqli_query($con, $updateQuery)) {
 
@@ -368,6 +384,17 @@ ob_start();
                 </div>
 
                 <!-- BUTTONS -->
+                <div class="mb-6">
+                    <label class="block text-sm font-bold text-charcoal mb-1">
+                        Cause Status
+                    </label>
+                    <select name="status" id="status"
+                            class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
+                        <option value="active" <?= ($users['status'] === 'active') ? 'selected' : '' ?>>Active</option>
+                        <option value="completed" <?= ($users['status'] === 'completed') ? 'selected' : '' ?>>Completed</option>
+                        <option value="suspended" <?= ($users['status'] === 'suspended') ? 'selected' : '' ?>>Suspended</option>
+                    </select>
+                </div>
 
                 <div class="flex flex-col md:flex-row flex-wrap gap-4 pt-4 border-t border-charcoal/10 mt-8">
 

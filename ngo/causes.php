@@ -26,7 +26,77 @@ if ($user_id > 0) {
     }
 }
 
+$causeActionMsg = $_SESSION['ngo_cause_msg'] ?? '';
+$causeActionType = $_SESSION['ngo_cause_type'] ?? '';
+unset($_SESSION['ngo_cause_msg'], $_SESSION['ngo_cause_type']);
+
 if ($ngo_id > 0) {
+
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['delete_cause_id'])) {
+        $deleteCauseId = (int) $_POST['delete_cause_id'];
+
+        if ($deleteCauseId > 0) {
+            $chkStmt = mysqli_prepare($con, "SELECT id, cause_image FROM causes WHERE id = ? AND ngo_id = ? LIMIT 1");
+            mysqli_stmt_bind_param($chkStmt, 'ii', $deleteCauseId, $ngo_id);
+            mysqli_stmt_execute($chkStmt);
+            $chkRes = mysqli_stmt_get_result($chkStmt);
+            $causeRow = $chkRes ? mysqli_fetch_assoc($chkRes) : null;
+            mysqli_stmt_close($chkStmt);
+
+            if (!$causeRow) {
+                $_SESSION['ngo_cause_msg'] = 'Cause not found or access denied.';
+                $_SESSION['ngo_cause_type'] = 'error';
+            } else {
+                $contribStmt = mysqli_prepare($con, "SELECT COUNT(*) AS total FROM contributions WHERE cause_id = ?");
+                mysqli_stmt_bind_param($contribStmt, 'i', $deleteCauseId);
+                mysqli_stmt_execute($contribStmt);
+                $contribRes = mysqli_stmt_get_result($contribStmt);
+                $contribCount = (int) (mysqli_fetch_assoc($contribRes)['total'] ?? 0);
+                mysqli_stmt_close($contribStmt);
+
+                if ($contribCount > 0) {
+                    $_SESSION['ngo_cause_msg'] = 'Cannot delete this cause because it already has recorded contributions.';
+                    $_SESSION['ngo_cause_type'] = 'error';
+                } else {
+                    mysqli_begin_transaction($con);
+                    try {
+                        $delTypes = mysqli_prepare($con, "DELETE FROM cause_accepted_types WHERE cause_id = ?");
+                        mysqli_stmt_bind_param($delTypes, 'i', $deleteCauseId);
+                        mysqli_stmt_execute($delTypes);
+                        mysqli_stmt_close($delTypes);
+
+                        $delCause = mysqli_prepare($con, "DELETE FROM causes WHERE id = ? AND ngo_id = ? LIMIT 1");
+                        mysqli_stmt_bind_param($delCause, 'ii', $deleteCauseId, $ngo_id);
+                        $deleted = mysqli_stmt_execute($delCause) && mysqli_stmt_affected_rows($delCause) === 1;
+                        mysqli_stmt_close($delCause);
+
+                        if (!$deleted) {
+                            throw new Exception('Delete failed.');
+                        }
+
+                        mysqli_commit($con);
+
+                        if (!empty($causeRow['cause_image'])) {
+                            $imgPath = __DIR__ . '/../' . ltrim($causeRow['cause_image'], '/');
+                            if (is_file($imgPath)) {
+                                @unlink($imgPath);
+                            }
+                        }
+
+                        $_SESSION['ngo_cause_msg'] = 'Cause deleted successfully.';
+                        $_SESSION['ngo_cause_type'] = 'success';
+                    } catch (Throwable $e) {
+                        mysqli_rollback($con);
+                        $_SESSION['ngo_cause_msg'] = 'Unable to delete cause. Please try again.';
+                        $_SESSION['ngo_cause_type'] = 'error';
+                    }
+                }
+            }
+        }
+
+        header('Location: ' . baseUrl('ngo/causes.php'));
+        exit;
+    }
 
     // Automatically complete causes whose end date has passed
     mysqli_query(
@@ -97,6 +167,12 @@ ob_start();
                 </a>
             </div>
         </div>
+
+        <?php if ($causeActionMsg !== ''): ?>
+            <div class="mb-6 p-4 rounded-xl <?= $causeActionType === 'success' ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700' ?>">
+                <?= e($causeActionMsg) ?>
+            </div>
+        <?php endif; ?>
 
         <?php if ($errorMsg !== ''): ?>
             <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700">
@@ -221,9 +297,17 @@ ob_start();
                             </a>
 
                             <a href="<?= baseUrl('ngo/edit-cause.php?id=' . (int) $cause['id']) ?>"
-                               class="flex-1 text-center bg-white text-gold font-bold py-2 rounded-xl hover:bg-forest transition-colors border border-gold/30 text-sm">
+                               class="flex-1 text-center bg-white text-gold font-bold py-2 rounded-xl hover:bg-gold/5 transition-colors border border-gold/30 text-sm">
                                 Edit
                             </a>
+
+                            <form method="POST" action="<?= baseUrl('ngo/causes.php') ?>" onsubmit="return confirm('Are you sure you want to delete this cause?');" class="flex-1">
+                                <input type="hidden" name="delete_cause_id" value="<?= (int) $cause['id'] ?>">
+                                <button type="submit"
+                                        class="w-full text-center bg-red-50 text-red-600 font-bold py-2 rounded-xl hover:bg-red-100 transition-colors border border-red-200 text-sm cursor-pointer">
+                                    Delete
+                                </button>
+                            </form>
                         </div>
 
                     </div>

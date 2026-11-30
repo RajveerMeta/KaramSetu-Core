@@ -19,6 +19,7 @@ $contributions = [];
 // FILTER VALUES
 $typeFilter = $_GET['type'] ?? 'all';
 $statusFilter = $_GET['status'] ?? 'all';
+$causeFilter = isset($_GET['cause_id']) ? (int) $_GET['cause_id'] : 0;
 
 // ALLOWED FILTER VALUES
 $allowedTypes = ['all', 'money', 'resource', 'food', 'clothes', 'items'];
@@ -59,97 +60,9 @@ if ($user_id > 0) {
             $contribId = isset($_POST['contribution_id']) ? (int)$_POST['contribution_id'] : 0;
 
             if ($contribId > 0 && $ngo_id > 0) {
-                $cCheck = mysqli_query($con, "SELECT c.*, n.name AS ngo_name FROM contributions c INNER JOIN ngos n ON n.id = c.ngo_id WHERE c.id = $contribId AND c.ngo_id = $ngo_id LIMIT 1");
-                if ($cCheck && mysqli_num_rows($cCheck) > 0) {
-                    $cRow = mysqli_fetch_assoc($cCheck);
-                    $donorUserId = !empty($cRow['user_id']) ? (int)$cRow['user_id'] : 0;
-                    $cType = $cRow['contribution_type'];
-
-                    if ($cType === 'money') {
-                        $_SESSION['ngo_donation_msg'] = "Payment status cannot be modified manually. Monetary donations are reconciled automatically.";
-                        $_SESSION['ngo_donation_type'] = 'error';
-                    } elseif ($action === 'mark_received') {
-                        if ($cRow['fulfillment_status'] === 'pending') {
-                            mysqli_begin_transaction($con);
-                            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'received', updated_at = NOW() WHERE id = $contribId");
-                            if ($up) {
-                                $awarded = 0;
-                                if ($donorUserId > 0) {
-                                    $pts = 50; // 50 Karma points for resource donation on NGO verification
-                                    $tx = awardKarmaPoints($donorUserId, $pts, 'donation_resource', $contribId, "Karma points for " . ucfirst($cType) . " donation to " . ($cRow['ngo_name'] ?? 'NGO'));
-                                    if ($tx) {
-                                        $awarded = $pts;
-                                    }
-                                }
-                                mysqli_commit($con);
-                                $_SESSION['ngo_donation_msg'] = ucfirst($cType) . " contribution marked as received!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : "");
-                                $_SESSION['ngo_donation_type'] = 'success';
-                            } else {
-                                mysqli_rollback($con);
-                                $_SESSION['ngo_donation_msg'] = "Failed to update contribution status.";
-                                $_SESSION['ngo_donation_type'] = 'error';
-                            }
-                        } else {
-                            $_SESSION['ngo_donation_msg'] = "Invalid status transition. Only pending contributions can be marked as received.";
-                            $_SESSION['ngo_donation_type'] = 'error';
-                        }
-                    } elseif ($action === 'mark_completed' || $action === 'verify_resource') {
-                        if (in_array($cRow['fulfillment_status'], ['pending', 'received'], true)) {
-                            mysqli_begin_transaction($con);
-                            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'completed', updated_at = NOW() WHERE id = $contribId");
-                            if ($up) {
-                                $awarded = 0;
-                                if ($donorUserId > 0) {
-                                    $pts = 50; // 50 Karma points for resource donation on NGO verification (duplicate awards prevented by helper)
-                                    $tx = awardKarmaPoints($donorUserId, $pts, 'donation_resource', $contribId, "Karma points for " . ucfirst($cType) . " donation to " . ($cRow['ngo_name'] ?? 'NGO'));
-                                    if ($tx) {
-                                        $awarded = $pts;
-                                    }
-                                }
-                                mysqli_commit($con);
-                                $_SESSION['ngo_donation_msg'] = ucfirst($cType) . " contribution marked as completed!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : "");
-                                $_SESSION['ngo_donation_type'] = 'success';
-                            } else {
-                                mysqli_rollback($con);
-                                $_SESSION['ngo_donation_msg'] = "Failed to update contribution status.";
-                                $_SESSION['ngo_donation_type'] = 'error';
-                            }
-                        } else {
-                            $_SESSION['ngo_donation_msg'] = "Invalid status transition. Completed or cancelled contributions cannot be modified.";
-                            $_SESSION['ngo_donation_type'] = 'error';
-                        }
-                    } elseif ($action === 'cancel_resource' || $action === 'cancel_contribution') {
-                        if ($cRow['fulfillment_status'] !== 'cancelled') {
-                            mysqli_begin_transaction($con);
-                            $up = mysqli_query($con, "UPDATE contributions SET fulfillment_status = 'cancelled', updated_at = NOW() WHERE id = $contribId");
-                            if ($up) {
-                                $reversed = false;
-                                if ($donorUserId > 0) {
-                                    $revId = reverseKarmaPoints($donorUserId, 'donation_resource', $contribId, "Points reversed due to cancellation of contribution #" . $cRow['contribution_reference']);
-                                    if ($revId) {
-                                        $reversed = true;
-                                    }
-                                }
-                                mysqli_commit($con);
-                                $_SESSION['ngo_donation_msg'] = "Contribution has been cancelled." . ($reversed ? " Awarded Karma points have been reversed." : "");
-                                $_SESSION['ngo_donation_type'] = 'success';
-                            } else {
-                                mysqli_rollback($con);
-                                $_SESSION['ngo_donation_msg'] = "Failed to cancel contribution.";
-                                $_SESSION['ngo_donation_type'] = 'error';
-                            }
-                        } else {
-                            $_SESSION['ngo_donation_msg'] = "Contribution is already cancelled.";
-                            $_SESSION['ngo_donation_type'] = 'error';
-                        }
-                    } else {
-                        $_SESSION['ngo_donation_msg'] = "Unrecognized action requested.";
-                        $_SESSION['ngo_donation_type'] = 'error';
-                    }
-                } else {
-                    $_SESSION['ngo_donation_msg'] = "Contribution not found or access denied.";
-                    $_SESSION['ngo_donation_type'] = 'error';
-                }
+                $res = handleNgoDonationAction($con, $ngo_id, $contribId, $action);
+                $_SESSION['ngo_donation_msg'] = $res['msg'];
+                $_SESSION['ngo_donation_type'] = $res['type'];
             }
             header("Location: " . baseUrl("ngo/donations.php" . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : '')));
             exit;
@@ -232,6 +145,10 @@ if ($user_id > 0) {
 
         // BUILD FILTER QUERY
         $filterCondition = "WHERE c.ngo_id = $ngo_id";
+
+        if ($causeFilter > 0) {
+            $filterCondition .= " AND c.cause_id = $causeFilter";
+        }
 
         if ($typeFilter === 'money') {
             $filterCondition .= " AND c.contribution_type = 'money'";

@@ -54,6 +54,21 @@ if (isset($_POST["register_ngo"])) {
         failNgoRegister("Passwords do not match.");
     }
 
+    // Check if email exists in users table and status is active
+    $userCheckStmt = mysqli_prepare($con, "SELECT id, status FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1");
+    if (!$userCheckStmt) {
+        failNgoRegister("Unable to verify email right now. Please try again.");
+    }
+    mysqli_stmt_bind_param($userCheckStmt, "s", $email);
+    mysqli_stmt_execute($userCheckStmt);
+    $userCheckRes = mysqli_stmt_get_result($userCheckStmt);
+    $existingUser = $userCheckRes ? mysqli_fetch_assoc($userCheckRes) : null;
+    mysqli_stmt_close($userCheckStmt);
+
+    if (!$existingUser || strtolower(trim((string) ($existingUser["status"] ?? ""))) !== "active") {
+        failNgoRegister("This email is not registered as an active user. Please register and verify your email first.");
+    }
+
     if (!isset($_POST["confirm_info"]) || !isset($_POST["agree_guidelines"])) {
         failNgoRegister("Please accept both declarations.");
     }

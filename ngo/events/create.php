@@ -72,7 +72,13 @@ if (isset($_FILES['event_image']) && $_FILES['event_image']['name'] != '') {
     }
 }
 
-    if (isset($_SESSION['user_id'])) {
+    if (trim((string)$title) === '' || trim((string)$category) === '' || trim((string)$location) === '' || trim((string)$event_date) === '' || trim((string)$short_desc) === '') {
+        $errorMsg = "Please fill in all required fields!";
+    } elseif ($event_date < date('Y-m-d')) {
+        $errorMsg = "Event date cannot be in the past!";
+    }
+
+    if ($errorMsg === '' && isset($_SESSION['user_id'])) {
 
         $user_id = $_SESSION['user_id'];
 
@@ -142,6 +148,16 @@ if (isset($_FILES['event_image']) && $_FILES['event_image']['name'] != '') {
 
             if (mysqli_query($con, $sql)) {
                 $successMsg = "Event created successfully!";
+                $title = '';
+                $category = '';
+                $location = '';
+                $event_date = '';
+                $start_time = '';
+                $end_time = '';
+                $max_participants = '';
+                $short_desc = '';
+                $long_desc = '';
+                $entry_fee = '';
             } else {
                 $errorMsg = "Event creation failed!";
             }

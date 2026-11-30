@@ -2,10 +2,7 @@
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../Database/db_config.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
+requireUser();
 /* 1. GET CAUSE AND NGO IDs */
 $cause_id = isset($_GET['id']) ? (int) $_GET['id'] : (isset($_GET['cause_id']) ? (int) $_GET['cause_id'] : 0);
 $ngo_id = isset($_GET['ngo_id']) ? (int) $_GET['ngo_id'] : 0;

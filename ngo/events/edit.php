@@ -75,11 +75,27 @@ if (isset($_SESSION['user_id'])) {
             if ($entry_fee == '') {
                 $entry_fee = 0;
             }
+            $event_status = $_POST['status'] ?? 'upcoming';
+            $allowed_event_statuses = ['upcoming', 'completed', 'cancelled'];
+            if (!in_array($event_status, $allowed_event_statuses, true)) {
+                $event_status = 'upcoming';
+            }
 
-            // Check Event Ownership
-            $checkQuery = "SELECT id FROM events
-                           WHERE id = $eventId
-                           AND ngo_id = $ngo_id";
+            if (trim((string)$title) === '' || trim((string)$category) === '' || trim((string)$location) === '' || trim((string)$event_date) === '' || trim((string)$short_desc) === '') {
+                $errorMsg = "Please fill in all required fields!";
+            } elseif (!is_numeric($entry_fee) || (float)$entry_fee < 0) {
+                $errorMsg = "Entry fee must be a valid non-negative number!";
+            } elseif ($max_participants !== NULL && (!is_numeric($max_participants) || (int)$max_participants <= 0)) {
+                $errorMsg = "Max participants must be a positive number!";
+            } elseif ($start_time !== NULL && $end_time !== NULL && $end_time < $start_time) {
+                $errorMsg = "End time cannot be earlier than start time!";
+            }
+
+            if ($errorMsg === '') {
+                // Check Event Ownership
+                $checkQuery = "SELECT id FROM events
+                               WHERE id = $eventId
+                               AND ngo_id = $ngo_id";
 
             $checkResult = mysqli_query($con, $checkQuery);
 
@@ -96,7 +112,8 @@ if (isset($_SESSION['user_id'])) {
                                 entry_fee = '$entry_fee',
                                 max_participants = " . ($max_participants === NULL ? "NULL" : "'$max_participants'") . ",
                                 short_description = '$short_desc',
-                                detailed_description = " . ($long_desc === NULL ? "NULL" : "'$long_desc'") . "
+                                detailed_description = " . ($long_desc === NULL ? "NULL" : "'$long_desc'") . ",
+                                status = '$event_status'
                                 WHERE id = $eventId
                                 AND ngo_id = $ngo_id";
 
@@ -117,6 +134,7 @@ if (isset($_SESSION['user_id'])) {
 
                 $errorMsg = "Event not found!";
 
+            }
             }
         }
 
@@ -144,6 +162,7 @@ if (isset($_SESSION['user_id'])) {
                 $short_desc = $event['short_description'];
                 $long_desc = $event['detailed_description'] ?? '';
                 $entry_fee = $event['entry_fee'];
+                $status = $event['status'] ?? 'upcoming';
 
             } else {
 
@@ -433,6 +452,19 @@ ob_start();
                             ><?= $long_desc ?></textarea>
                         </div>
 
+                        <!-- EVENT STATUS -->
+                        <div>
+                            <label for="status" class="block text-sm font-bold text-charcoal mb-1">
+                                Event Status
+                            </label>
+                            <select id="status" name="status"
+                                    class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white">
+                                <option value="upcoming" <?= (($status ?? 'upcoming') === 'upcoming') ? 'selected' : '' ?>>Upcoming</option>
+                                <option value="completed" <?= (($status ?? 'upcoming') === 'completed') ? 'selected' : '' ?>>Completed</option>
+                                <option value="cancelled" <?= (($status ?? 'upcoming') === 'cancelled') ? 'selected' : '' ?>>Cancelled</option>
+                            </select>
+                        </div>
+
 
                         <!-- ENTRY FEE -->
                         <div>
@@ -449,7 +481,7 @@ ob_start();
                                 value="<?= $entry_fee ?>"
                                 class="w-full px-4 py-3 border border-charcoal/20 rounded-xl text-charcoal placeholder-charcoal/40 focus:outline-none focus:ring-2 focus:ring-forest focus:border-transparent transition-all bg-ivory/30 focus:bg-white"
                                 placeholder="Enter 0 for a free event"
-                                data-validate="numeric"
+                               
                             >
 
                             <p class="text-xs text-charcoal-light mt-1">

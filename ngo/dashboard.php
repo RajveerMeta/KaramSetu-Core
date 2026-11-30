@@ -654,60 +654,7 @@ ob_start();
                 </div>
 
                 <!-- PROFILE COMPLETION -->
-                <div class="bg-white rounded-3xl p-4 md:p-6 shadow-sm border border-gold/20">
-
-                    <h3 class="text-lg font-serif font-bold text-forest mb-4">
-                        Profile Completion
-                    </h3>
-
-                    <div class="flex items-end justify-between mb-2">
-                        <span class="text-sm font-bold text-charcoal">
-                            Overall Status
-                        </span>
-
-                        <span class="text-xl font-bold text-forest">85%</span>
-                    </div>
-
-                    <div class="w-full bg-ivory rounded-full h-2.5 mb-6 overflow-hidden">
-                        <div class="bg-forest h-2.5 rounded-full" style="width: 85%"></div>
-                    </div>
-
-                    <div class="space-y-3">
-
-                        <div class="flex items-center text-sm">
-                            <svg class="w-5 h-5 text-forest mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <span class="text-charcoal-light">Organization information</span>
-                        </div>
-
-                        <div class="flex items-center text-sm">
-                            <svg class="w-5 h-5 text-forest mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <span class="text-charcoal-light">Contact information</span>
-                        </div>
-
-                        <div class="flex items-center text-sm">
-                            <svg class="w-5 h-5 text-forest mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <span class="text-charcoal-light">Address & Documents</span>
-                        </div>
-
-                        <div class="flex items-center text-sm opacity-60">
-                            <div class="w-5 h-5 rounded-full border-2 border-charcoal/30 mr-2 flex-shrink-0"></div>
-                            <span class="text-charcoal-light">Impact information</span>
-                        </div>
-
-                    </div>
-
-                    <a href="<?= baseUrl('ngo/profile.php') ?>"
-                       class="block mt-6 text-center text-sm font-bold text-gold hover:text-forest transition-colors">
-                        Complete Profile &rarr;
-                    </a>
-
-                </div>
+                
 
                 <!-- VOLUNTEER PARTICIPATION OVERVIEW -->
                 <div class="bg-white rounded-3xl p-4 md:p-6 shadow-sm border border-gold/20">

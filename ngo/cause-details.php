@@ -257,12 +257,20 @@ if ($cause && $pageError == '') {
 
                 </div>
 
-                <div>
+                <div class="flex flex-wrap items-center gap-3">
 
                     <a href="<?= baseUrl('ngo/edit-cause.php?id=' . (int)$cause['id']) ?>"
                        class="inline-block bg-white text-gold border border-gold font-bold py-2.5 px-6 rounded-full hover:bg-gold/5 transition-colors shadow-sm">
                         Edit Cause
                     </a>
+
+                    <form method="POST" action="<?= baseUrl('ngo/causes.php') ?>" onsubmit="return confirm('Are you sure you want to delete this cause?');" class="inline-block">
+                        <input type="hidden" name="delete_cause_id" value="<?= (int)$cause['id'] ?>">
+                        <button type="submit"
+                                class="inline-block bg-red-50 text-red-600 border border-red-200 font-bold py-2.5 px-6 rounded-full hover:bg-red-100 transition-colors shadow-sm cursor-pointer">
+                            Delete Cause
+                        </button>
+                    </form>
 
                 </div>
 
@@ -285,7 +293,7 @@ if ($cause && $pageError == '') {
                         <!-- BANNER IMAGE -->
                         <?php if (!empty($cause['cause_image'])): ?>
                             <div class="w-full aspect-[16/9] md:aspect-[21/9] rounded-2xl overflow-hidden bg-forest/5 mb-6 relative">
-                                <img src="<?= asset('uploads/causes/' . $cause['cause_image']) ?>" alt="<?= $cause['title'] ?>" class="w-full h-full object-cover">
+                                <img src="<?= baseUrl('uploads/causes/' . $cause['cause_image']) ?>" alt="<?= $cause['title'] ?>" class="w-full h-full object-cover">
                             </div>
                         <?php endif; ?>
 
