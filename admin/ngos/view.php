@@ -299,7 +299,8 @@ ob_start();
 
                                 <td class="px-6 py-4 text-sm text-right">
                                     <?php
-                                    $documentPath = ltrim($document['file_path'], '/');
+                                    $documentPath = ltrim((string)$document['file_path'], '/');
+                                    $documentPath = preg_replace('#^KaramSetu-Core/#i', '', $documentPath);
                                     ?>
 
                                     <a href="<?= baseUrl($documentPath) ?>"

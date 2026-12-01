@@ -518,7 +518,7 @@ if ($ngo_id > 0) {
                             <div class="space-y-4 mb-6">
                                 <!-- Step 1 -->
                                 <div class="flex items-start gap-3">
-                                    <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 <?= in_array($fulfillmentStatus, ['pending', 'received', 'completed'], true) ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
+                                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold leading-none select-none shrink-0 <?= in_array($fulfillmentStatus, ['pending', 'received', 'completed'], true) ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
                                         1
                                     </div>
                                     <div>
@@ -529,7 +529,7 @@ if ($ngo_id > 0) {
 
                                 <!-- Step 2 -->
                                 <div class="flex items-start gap-3">
-                                    <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 <?= in_array($fulfillmentStatus, ['received', 'completed'], true) ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
+                                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold leading-none select-none shrink-0 <?= in_array($fulfillmentStatus, ['received', 'completed'], true) ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
                                         2
                                     </div>
                                     <div>
@@ -540,7 +540,7 @@ if ($ngo_id > 0) {
 
                                 <!-- Step 3 -->
                                 <div class="flex items-start gap-3">
-                                    <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 <?= $fulfillmentStatus === 'completed' ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
+                                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold leading-none select-none shrink-0 <?= $fulfillmentStatus === 'completed' ? 'bg-forest text-white' : 'bg-charcoal/10 text-charcoal' ?>">
                                         3
                                     </div>
                                     <div>
