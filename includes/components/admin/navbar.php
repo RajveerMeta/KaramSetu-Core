@@ -18,7 +18,7 @@ $nav_items = [
             <!-- Logo -->
             <div class="flex-shrink-0 flex items-center">
                 <a href="<?= baseUrl('admin/dashboard.php') ?>" class="text-2xl font-serif font-bold text-forest flex items-center gap-2 whitespace-nowrap">
-                    <img src="/KaramSetu-Core/uploads/Logo.png" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
+                    <img src="<?= e(getSiteLogo()) ?>" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
                 </a>
             </div>
 
@@ -43,8 +43,11 @@ $nav_items = [
                     </button>
                     
                     <div id="userDropdownMenu" style="display:none;" class="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-charcoal/10 overflow-hidden z-50 py-2">
-                        <a href="<?= baseUrl('admin/dashboard.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Profile</a>
+                        <a href="<?= baseUrl('admin/site-settings.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Site setting</a>
+                        <a href="<?= baseUrl('admin/contact-messages.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Contact Messages</a>
+                        <a href="<?= baseUrl('admin/stories.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Stories Manager</a>
                         <div class="border-t border-charcoal/5 my-1"></div>
+                        
                         <a href="<?= baseUrl('auth/logout.php') ?>" class="logout-btn block px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors font-medium">Logout</a>
                     </div>
                 </div>

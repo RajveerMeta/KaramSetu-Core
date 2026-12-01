@@ -16,7 +16,7 @@ $isApprovedNgoNav = (
             <!-- Logo -->
             <div class="flex-shrink-0 flex items-center">
                 <a href="<?= baseUrl('') ?>" class="text-2xl font-serif font-bold text-forest flex items-center space-x-2 whitespace-nowrap">
-                    <img src="/KaramSetu-Core/uploads/Logo.png" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
+                    <img src="<?= e(getSiteLogo()) ?>" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
                 </a>
             </div>
 

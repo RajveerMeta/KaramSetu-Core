@@ -11,10 +11,10 @@
             <!-- Left Text Content -->
             <div class="lg:col-span-6 lg:pr-8">
                 <h1 class="text-5xl md:text-6xl lg:text-7xl font-serif text-forest leading-[1.1] tracking-tight mb-8">
-                    Every good intention <br/><span class="italic font-light text-gold">needs a bridge.</span>
+                    <?= e($homeInfo['home_hero_title'] ?? 'Every good intention') ?> <br/><span class="italic font-light text-gold"><?= e($homeInfo['home_hero_accent'] ?? 'needs a bridge.') ?></span>
                 </h1>
                 <p class="text-lg md:text-xl text-charcoal-light mb-10 max-w-lg leading-relaxed font-light">
-                    KarmaSetu connects people willing to help with causes, NGOs, and communities that need support.
+                    <?= e($homeInfo['home_hero_subtitle'] ?? 'KarmaSetu connects people willing to help with causes, NGOs, and communities that need support.') ?>
                 </p>
 
                 <!-- Contribution Selector -->
@@ -59,7 +59,7 @@
                 <div class="relative rounded-t-full rounded-b-3xl overflow-hidden aspect-[4/5] md:aspect-[3/4] shadow-2xl border-4 border-white">
                     <!-- Placeholder for real community photo -->
                     <div class="absolute inset-0 bg-gradient-to-tr from-forest/80 to-transparent mix-blend-multiply z-10"></div>
-                    <img src="https://images.pexels.com/photos/6591154/pexels-photo-6591154.jpeg?auto=compress&cs=tinysrgb&w=1000" alt="Community Support" class="object-cover w-full h-full" />
+                    <img src="<?= e($homeInfo['home_hero_image'] ?? 'https://images.pexels.com/photos/6591154/pexels-photo-6591154.jpeg?auto=compress&cs=tinysrgb&w=1000') ?>" alt="Community Support" class="object-cover w-full h-full" />
                     
                     <div class="absolute bottom-0 left-0 right-0 p-8 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent">
                         <p class="text-white font-serif text-xl md:text-2xl italic">"Bridging the gap between a willing heart and a waiting hand."</p>

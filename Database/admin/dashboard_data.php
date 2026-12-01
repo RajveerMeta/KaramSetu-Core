@@ -45,15 +45,21 @@ while ($row = mysqli_fetch_assoc($result)) {
     $pendingNGOList[] = $row;
 }
 // Recent Contributions
-$sql = "SELECT id, monetary_amount, payment_status
-        FROM contributions
-        ORDER BY id DESC
+$sql = "SELECT contrib.id, contrib.monetary_amount, contrib.contribution_type, contrib.payment_status, contrib.fulfillment_status, contrib.created_at,
+               u.name AS donor_name,
+               ca.title AS cause_title
+        FROM contributions contrib
+        LEFT JOIN users u ON u.id = contrib.user_id
+        LEFT JOIN causes ca ON ca.id = contrib.cause_id
+        ORDER BY contrib.id DESC
         LIMIT 5";
 
 $result = mysqli_query($con, $sql);
 
 $recentContributions = [];
 
-while ($row = mysqli_fetch_assoc($result)) {
-    $recentContributions[] = $row;
+if ($result) {
+    while ($row = mysqli_fetch_assoc($result)) {
+        $recentContributions[] = $row;
+    }
 }

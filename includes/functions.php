@@ -22,6 +22,34 @@ if (!function_exists('e')) {
     }
 }
 
+if (!function_exists('getSiteLogo')) {
+    function getSiteLogo() {
+        global $con;
+        static $cachedLogo = null;
+        if ($cachedLogo !== null) {
+            return $cachedLogo;
+        }
+        $defaultLogo = '/KaramSetu-Core/uploads/Logo.png';
+        if (isset($con) && $con) {
+            try {
+                $res = mysqli_query($con, "SELECT setting_value FROM site_settings WHERE setting_key = 'site_logo' LIMIT 1");
+                if ($res && ($row = mysqli_fetch_assoc($res))) {
+                    $val = trim((string)($row['setting_value'] ?? ''));
+                    mysqli_free_result($res);
+                    if ($val !== '') {
+                        $cachedLogo = $val;
+                        return $cachedLogo;
+                    }
+                }
+            } catch (Throwable $e) {
+                // Fallback to default logo
+            }
+        }
+        $cachedLogo = $defaultLogo;
+        return $cachedLogo;
+    }
+}
+
 if (!function_exists('getUserAccountStatus')) {
     function getUserAccountStatus($userId) {
         global $con;

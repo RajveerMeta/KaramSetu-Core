@@ -16,7 +16,8 @@ $pages = [
     'event-details' => 'pages/event-details.php',
     'contribute' => 'pages/contribute.php',
     'leaderboard' => 'pages/leaderboard.php',
-    'change-password' => 'pages/change-password.php'
+    'change-password' => 'pages/change-password.php',
+    'contact' => 'pages/contact.php'
 ];
 
 if (!array_key_exists($page, $pages)) {

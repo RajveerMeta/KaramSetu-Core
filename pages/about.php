@@ -1,3 +1,30 @@
+<?php
+require_once __DIR__ . '/../Database/db_config.php';
+
+$aboutInfo = [
+    'about_hero_badge' => 'About KarmaSetu',
+    'about_hero_title' => 'Turning Good Intentions Into Real Impact.',
+    'about_hero_subtitle' => 'KarmaSetu connects people, communities, and NGOs to make meaningful contributions easier, more transparent, and more impactful.',
+    'about_hero_quote' => 'Give with purpose. Participate with meaning. Create lasting change.',
+    'about_story_badge' => 'Our Story',
+    'about_story_title' => 'Why KarmaSetu Exists',
+    'about_story_subtitle' => 'Making Kindness Easier to Turn Into Action.',
+    'about_story_p1' => 'KarmaSetu was created to bridge the gap between people who want to help and organizations working every day to create meaningful change.',
+    'about_story_p2' => 'From donating money, food, clothes, and essential resources to joining fundraising events and volunteering, KarmaSetu brings meaningful ways to contribute together in one accessible platform.',
+    'about_hero_image' => 'https://images.unsplash.com/photo-1579621970588-a35d0e7ab9b6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTR8fGNoYXJpdHl8ZW58MHx8MHx8fDA%3D',
+    'about_story_image' => 'https://images.unsplash.com/photo-1469571486292-0ba58a3f068b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'
+];
+
+if (isset($con) && $con) {
+    $aboutRes = mysqli_query($con, "SELECT setting_key, setting_value FROM site_settings WHERE setting_key LIKE 'about_%'");
+    if ($aboutRes) {
+        while ($row = mysqli_fetch_assoc($aboutRes)) {
+            $aboutInfo[$row['setting_key']] = $row['setting_value'];
+        }
+        mysqli_free_result($aboutRes);
+    }
+}
+?>
 <!-- 01. HERO SECTION -->
     <section class="bg-[#F7F5EF] py-10 lg:py-16 relative overflow-hidden">
         <div class="max-w-[1280px] mx-auto px-5 md:px-8 lg:px-10 relative z-10">
@@ -5,17 +32,17 @@
                 <!-- Left Content -->
                 <div class="w-full lg:w-[50%]">
                     <span class="inline-block text-[#C9A45C] font-bold tracking-widest uppercase text-[11px] md:text-[13px] mb-6">
-                        About KarmaSetu
+                        <?= e($aboutInfo['about_hero_badge']) ?>
                     </span>
                     <h1 class="font-serif text-[#173D29] leading-[1.1] mb-6" style="font-size: clamp(48px, 5vw, 76px);">
-                        Turning Good Intentions Into Real Impact.
+                        <?= e($aboutInfo['about_hero_title']) ?>
                     </h1>
                     <p class="text-[16px] md:text-[18px] text-[#171714] font-sans leading-[1.7] mb-8 max-w-lg">
-                        KarmaSetu connects people, communities, and NGOs to make meaningful contributions easier, more transparent, and more impactful.
+                        <?= e($aboutInfo['about_hero_subtitle']) ?>
                     </p>
                     <div class="w-16 h-[2px] bg-[#C9A45C] mb-8"></div>
                     <p class="text-[#234D35] font-serif italic text-[18px] md:text-[20px]">
-                        Give with purpose. Participate with meaning. Create lasting change.
+                        <?= e($aboutInfo['about_hero_quote']) ?>
                     </p>
                 </div>
                 
@@ -28,7 +55,7 @@
                         
                         <!-- Main Image -->
                         <div class="absolute inset-0 rounded-[32px] overflow-hidden shadow-2xl z-10 border-[6px] border-white">
-                            <img src="https://images.unsplash.com/photo-1579621970588-a35d0e7ab9b6?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTR8fGNoYXJpdHl8ZW58MHx8MHx8fDA%3D" alt="Volunteers engaging in community food distribution" class="w-full h-full object-cover">
+                            <img src="<?= e($aboutInfo['about_hero_image']) ?>" alt="Volunteers engaging in community food distribution" class="w-full h-full object-cover">
                         </div>
                         
                         <!-- Floating Impact Badge -->
@@ -54,24 +81,24 @@
                 <!-- Left Image -->
                 <div class="w-full lg:w-[45%]">
                     <div class="relative w-full aspect-[4/3] max-w-[400px] mx-auto overflow-hidden rounded-[80px_24px_80px_24px] shadow-xl border border-[#E9E1D0]">
-                        <img src="https://images.unsplash.com/photo-1469571486292-0ba58a3f068b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="People gathering to create community impact" class="w-full h-full object-cover">
+                        <img src="<?= e($aboutInfo['about_story_image']) ?>" alt="People gathering to create community impact" class="w-full h-full object-cover">
                     </div>
                 </div>
                 
                 <!-- Right Content -->
                 <div class="w-full lg:w-[55%]">
-                    <span class="inline-block text-[#C9A45C] font-bold tracking-widest uppercase text-[11px] md:text-[13px] mb-4">Our Story</span>
+                    <span class="inline-block text-[#C9A45C] font-bold tracking-widest uppercase text-[11px] md:text-[13px] mb-4"><?= e($aboutInfo['about_story_badge']) ?></span>
                     <h2 class="font-serif text-[#173D29] mb-4 leading-[1.1]" style="font-size: clamp(38px, 4vw, 58px);">
-                        Why KarmaSetu Exists
+                        <?= e($aboutInfo['about_story_title']) ?>
                     </h2>
                     <h3 class="text-[20px] md:text-[24px] font-serif text-[#234D35] mb-8 italic">
-                        Making Kindness Easier to Turn Into Action.
+                        <?= e($aboutInfo['about_story_subtitle']) ?>
                     </h3>
                     <p class="text-[16px] md:text-[18px] text-[#171714] font-sans leading-[1.7] mb-6">
-                        KarmaSetu was created to bridge the gap between people who want to help and organizations working every day to create meaningful change.
+                        <?= e($aboutInfo['about_story_p1']) ?>
                     </p>
                     <p class="text-[16px] md:text-[18px] text-[#171714] font-sans leading-[1.7] mb-10">
-                        From donating money, food, clothes, and essential resources to joining fundraising events and volunteering, KarmaSetu brings meaningful ways to contribute together in one accessible platform.
+                        <?= e($aboutInfo['about_story_p2']) ?>
                     </p>
                     
                     <div class="flex items-center gap-4 bg-[#F7F5EF] p-5 rounded-2xl border border-[#E9E1D0] inline-flex">
@@ -211,11 +238,54 @@
             </div>
             
             <?php
+                $peopleCount = 0;
+                $ngoCount = 0;
+                $contributionTotal = 0;
+                $eventCount = 0;
+
+                if (isset($con) && $con) {
+                    $safeScalar = static function (mysqli $db, string $sql, string $col = 'cnt') {
+                        try {
+                            $res = mysqli_query($db, $sql);
+                            if ($res) {
+                                $row = mysqli_fetch_assoc($res);
+                                mysqli_free_result($res);
+                                return $row[$col] ?? 0;
+                            }
+                        } catch (Throwable $e) {
+                            return 0;
+                        }
+                        return 0;
+                    };
+
+                    $peopleCount = (int)$safeScalar($con, "SELECT COUNT(*) AS cnt FROM users WHERE status = 'active'");
+                    $ngoCount = (int)$safeScalar($con, "SELECT COUNT(*) AS cnt FROM ngos WHERE verification_status = 'approved'");
+                    $contributionTotal = (float)$safeScalar($con, "SELECT COALESCE(SUM(monetary_amount), 0) AS total FROM contributions WHERE payment_status = 'completed'", 'total');
+                    $eventCount = (int)$safeScalar($con, "SELECT COUNT(*) AS cnt FROM events");
+                }
+
+                $formatCount = static function (int $n): string {
+                    if ($n >= 1000) {
+                        return number_format($n / 1000, 1) . 'K+';
+                    }
+                    return number_format($n);
+                };
+
+                $formatRupees = static function (float $amt): string {
+                    if ($amt >= 100000) {
+                        return '₹' . number_format($amt / 100000, 1) . 'L+';
+                    }
+                    if ($amt >= 1000) {
+                        return '₹' . number_format($amt / 1000, 1) . 'K+';
+                    }
+                    return '₹' . number_format($amt);
+                };
+
                 $impactStats = [
-                    ['value' => '10K+', 'label' => 'People Connected'],
-                    ['value' => '250+', 'label' => 'NGO Partners'],
-                    ['value' => '₹25L+', 'label' => 'Contributions Facilitated'],
-                    ['value' => '50+', 'label' => 'Community Events'],
+                    ['value' => $formatCount($peopleCount), 'label' => 'People Connected'],
+                    ['value' => $formatCount($ngoCount), 'label' => 'NGO Partners'],
+                    ['value' => $formatRupees($contributionTotal), 'label' => 'Contributions Facilitated'],
+                    ['value' => $formatCount($eventCount), 'label' => 'Community Events'],
                 ];
             ?>
             

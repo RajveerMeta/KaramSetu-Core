@@ -11,7 +11,7 @@ $authUserRole = strtolower(trim($_SESSION['user_role'] ?? 'user'));
             <!-- Logo -->
             <div class="flex-shrink-0 flex items-center">
                 <a href="<?= baseUrl('') ?>" class="text-2xl font-serif font-bold text-forest flex items-center space-x-2 whitespace-nowrap">
-                    <img src="/KaramSetu-Core/uploads/Logo.png" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
+                    <img src="<?= e(getSiteLogo()) ?>" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
                 </a>
             </div>
 
@@ -22,6 +22,7 @@ $authUserRole = strtolower(trim($_SESSION['user_role'] ?? 'user'));
                     <a href="<?= baseUrl('?page=events') ?>" class="text-charcoal hover:text-forest transition-colors text-sm font-medium tracking-wide whitespace-nowrap">Events</a>
                     <a href="<?= baseUrl('?page=ngos') ?>" class="text-charcoal hover:text-forest transition-colors text-sm font-medium tracking-wide whitespace-nowrap">NGOs</a>
                     <a href="<?= baseUrl('?page=about') ?>" class="text-charcoal hover:text-forest transition-colors text-sm font-medium tracking-wide whitespace-nowrap">About</a>
+                    <a href="<?= baseUrl('?page=contact') ?>" class="text-charcoal hover:text-forest transition-colors text-sm font-medium tracking-wide whitespace-nowrap">Contact</a>
                 </div>
             </div>
 
@@ -43,7 +44,7 @@ $authUserRole = strtolower(trim($_SESSION['user_role'] ?? 'user'));
                     <div id="userDropdownMenu" style="display:none;" class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-charcoal/10 overflow-hidden z-50 py-2">
                         <?php if ($authUserRole === 'admin'): ?>
                             <a href="<?= baseUrl('admin/dashboard.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Admin Dashboard</a>
-                            <a href="<?= baseUrl('admin/dashboard.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Profile</a>
+                            <a href="<?= baseUrl('admin/site-settings.php') ?>" class="block px-4 py-2 text-sm text-charcoal hover:bg-ivory-dark hover:text-forest transition-colors">Site Settings</a>
                         <?php elseif ($authUserRole === 'ngo'): ?>
                             <?php
                             $navUserId = (int)($_SESSION['user_id'] ?? 0);

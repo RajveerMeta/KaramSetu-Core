@@ -5,7 +5,7 @@
             <!-- Brand -->
             <div class="md:col-span-2 lg:col-span-2">
                 <a href="<?= baseUrl('') ?>" class="text-2xl font-serif font-bold text-white flex items-center gap-2 mb-6">
-                    <img src="/KaramSetu-Core/uploads/Logo.png" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
+                    <img src="<?= e(getSiteLogo()) ?>" alt="KarmaSetu Logo" class="h-14 w-auto object-contain">
                 </a>
                 <p class="text-sm leading-relaxed mb-6 max-w-sm font-light">
                     Every good intention needs a bridge. We connect people willing to help with causes, NGOs, and communities that need support across India.
@@ -55,7 +55,7 @@
                     <li><a href="<?= baseUrl('auth/ngo-register.php') ?>" class="hover:text-gold transition-colors">Register NGO</a></li>
                     <li><a href="<?= baseUrl('auth/login.php') ?>" class="hover:text-gold transition-colors">NGO Login</a></li>
                     <li><a href="<?= baseUrl('?page=about') ?>" class="hover:text-gold transition-colors">About</a></li>
-                    <li><a href="<?= baseUrl('?page=about') ?>" class="hover:text-gold transition-colors">Contact</a></li>
+                    <li><a href="<?= baseUrl('?page=contact') ?>" class="hover:text-gold transition-colors">Contact</a></li>
                 </ul>
             </div>
             

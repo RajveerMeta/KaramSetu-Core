@@ -146,24 +146,48 @@ ob_start();
                         </thead>
                         <tbody class="divide-y divide-charcoal/5">
                             <?php if (!empty($recentContributions)) { ?>
-                                <?php foreach ($recentContributions as $contribution) { ?>
-                                    <tr>
-                                        <td class="px-6 py-4 text-sm text-charcoal">
-                                            #<?= htmlspecialchars($contribution['id']) ?>
+                                <?php foreach ($recentContributions as $contribution) {
+                                    $payStatus = strtolower((string)($contribution['payment_status'] ?? 'pending'));
+                                    $status = ($payStatus === 'not_applicable' && !empty($contribution['contribution_status']))
+                                        ? strtolower((string)$contribution['contribution_status'])
+                                        : $payStatus;
+                                    $badgeClass = match ($status) {
+                                        'completed', 'success', 'paid', 'delivered', 'received', 'approved' => 'bg-emerald-100 text-emerald-800',
+                                        'failed', 'cancelled', 'rejected' => 'bg-red-100 text-red-800',
+                                        default => 'bg-amber-100 text-amber-800',
+                                    };
+                                    $statusLabel = ucwords(str_replace('_', ' ', $status));
+                                    $amountVal = (float)($contribution['monetary_amount'] ?? 0);
+                                    $contribType = ucfirst((string)($contribution['contribution_type'] ?? 'monetary'));
+                                    $dateStr = !empty($contribution['created_at']) ? date('d M Y', strtotime($contribution['created_at'])) : '—';
+                                ?>
+                                    <tr class="hover:bg-ivory/30 transition-colors">
+                                        <td class="px-6 py-4 text-sm font-medium text-charcoal">
+                                            <?= htmlspecialchars($contribution['donor_name'] ?? ('Contributor #' . $contribution['id'])) ?>
                                         </td>
 
-                                        <td class="px-6 py-4 text-sm text-charcoal">
-                                            ₹<?= number_format((float) $contribution['monetary_amount'], 2) ?>
+                                        <td class="px-6 py-4 text-sm text-charcoal-light">
+                                            <?= htmlspecialchars($contribution['cause_title'] ?? 'General Cause') ?>
+                                        </td>
+
+                                        <td class="px-6 py-4 text-sm font-medium text-charcoal">
+                                            <?= $amountVal > 0 ? '₹' . number_format($amountVal, 2) : htmlspecialchars($contribType) ?>
+                                        </td>
+
+                                        <td class="px-6 py-4 text-sm text-charcoal-light whitespace-nowrap">
+                                            <?= htmlspecialchars($dateStr) ?>
                                         </td>
 
                                         <td class="px-6 py-4 text-sm">
-                                            <?= htmlspecialchars(ucfirst($contribution['payment_status'])) ?>
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium <?= $badgeClass ?>">
+                                                <?= htmlspecialchars($statusLabel) ?>
+                                            </span>
                                         </td>
                                     </tr>
                                 <?php } ?>
                             <?php } else { ?>
                                 <tr>
-                                    <td colspan="3" class="px-6 py-6 text-center text-sm text-charcoal">
+                                    <td colspan="5" class="px-6 py-6 text-center text-sm text-charcoal">
                                         No contributions found.
                                     </td>
                                 </tr>
