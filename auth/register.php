@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../Database/db_config.php';
+
+getSiteLogo();
 ob_start();
 ?>
 

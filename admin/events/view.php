@@ -21,7 +21,7 @@ ob_start();
             Back to Events
         </a>
 
-        <div class="flex flex-col md:flex-row md:items-start justify-between">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="max-w-3xl">
                 <h1 class="text-3xl font-serif font-bold text-forest mb-2">
                     <?= e($event['title']) ?>
@@ -31,20 +31,153 @@ ob_start();
                 </p>
             </div>
 
-            <div class="mt-4 md:mt-0 flex-shrink-0">
+            <div class="mt-4 md:mt-0 flex items-center gap-3 ml-auto flex-shrink-0">
                 <span class="inline-flex items-center px-4 py-1.5 rounded-full text-sm font-medium border <?= $statusClass ?>">
                     <?= e($status) ?>
                 </span>
+                <button type="button"
+                    onclick="document.getElementById('editEventFormCard').classList.toggle('hidden')"
+                    class="inline-flex items-center justify-center px-5 py-2.5 bg-forest text-white hover:bg-forest-dark rounded-md text-sm font-medium transition-colors shadow-sm whitespace-nowrap cursor-pointer">
+                    Edit Event
+                </button>
             </div>
         </div>
     </div>
 
     <!-- Success and Error Messages -->
-    <?php if (!empty($message)): ?>
+    <?php if (!empty($eventEditError)): ?>
+        <div class="mb-6 p-4 rounded-lg border bg-red-50 border-red-200 text-red-800">
+            <p class="text-sm font-medium"><?= e($eventEditError) ?></p>
+        </div>
+    <?php elseif (!empty($message)): ?>
         <div class="mb-6 p-4 rounded-lg border <?= $messageType == 'success' ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800' ?>">
             <p class="text-sm font-medium"><?= e($message) ?></p>
         </div>
     <?php endif; ?>
+
+    <!-- Edit Event Form -->
+    <div id="editEventFormCard" class="<?= $showEditForm ? '' : 'hidden' ?> bg-white rounded-xl border border-charcoal/10 shadow-sm p-6 mb-8">
+        <div class="flex items-center justify-between mb-4 pb-3 border-b border-charcoal/10">
+            <div>
+                <h3 class="text-lg font-serif font-bold text-forest">Edit Event Details</h3>
+                <p class="text-xs text-charcoal-light mt-0.5">Update event details, schedule, fee, capacity, status, or image.</p>
+            </div>
+            <button type="button"
+                onclick="document.getElementById('editEventFormCard').classList.add('hidden')"
+                class="text-sm text-charcoal-light hover:text-charcoal cursor-pointer">
+                Close
+            </button>
+        </div>
+
+        <form method="POST" action="<?= e(baseUrl('admin/events/view.php?id=' . (int) $eventId)) ?>" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="md:col-span-2">
+                <label for="edit_event_title" class="block text-xs font-medium text-charcoal-light mb-1">Event Title *</label>
+                <input type="text" name="title" id="edit_event_title" required maxlength="200"
+                    value="<?= e((string) ($editEventValues['title'] ?? '')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_event_category" class="block text-xs font-medium text-charcoal-light mb-1">Category *</label>
+                <select name="category" id="edit_event_category" required
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md text-sm bg-white focus:outline-none focus:ring-1 focus:ring-forest">
+                    <?php foreach ($eventCategoryOptions as $catKey => $catLabel): ?>
+                        <option value="<?= e($catKey) ?>" <?= (($editEventValues['category'] ?? '') === $catKey) ? 'selected' : '' ?>>
+                            <?= e($catLabel) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div>
+                <label for="edit_event_status" class="block text-xs font-medium text-charcoal-light mb-1">Status *</label>
+                <select name="status" id="edit_event_status"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md text-sm bg-white focus:outline-none focus:ring-1 focus:ring-forest">
+                    <?php foreach (['upcoming' => 'Upcoming', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $stKey => $stLabel): ?>
+                        <option value="<?= e($stKey) ?>" <?= (($editEventValues['status'] ?? '') === $stKey) ? 'selected' : '' ?>>
+                            <?= e($stLabel) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="md:col-span-2">
+                <label for="edit_event_location" class="block text-xs font-medium text-charcoal-light mb-1">Location *</label>
+                <input type="text" name="location" id="edit_event_location" required maxlength="255"
+                    value="<?= e((string) ($editEventValues['location'] ?? '')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_event_date" class="block text-xs font-medium text-charcoal-light mb-1">Event Date *</label>
+                <input type="date" name="event_date" id="edit_event_date" required
+                    value="<?= e((string) ($editEventValues['event_date'] ?? '')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_event_image" class="block text-xs font-medium text-charcoal-light mb-1">Event Image (Optional)</label>
+                <input type="file" name="event_image" id="edit_event_image" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    class="w-full px-3 py-1.5 border border-charcoal/20 rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-forest">
+                <?php if (!empty($event['event_image'])): ?>
+                    <p class="text-xs text-charcoal-light mt-1 truncate">Current: <?= e((string) $event['event_image']) ?></p>
+                <?php endif; ?>
+            </div>
+
+            <div>
+                <label for="edit_start_time" class="block text-xs font-medium text-charcoal-light mb-1">Start Time</label>
+                <input type="time" name="start_time" id="edit_start_time"
+                    value="<?= e((string) ($editEventValues['start_time'] ?? '')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_end_time" class="block text-xs font-medium text-charcoal-light mb-1">End Time</label>
+                <input type="time" name="end_time" id="edit_end_time"
+                    value="<?= e((string) ($editEventValues['end_time'] ?? '')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_entry_fee" class="block text-xs font-medium text-charcoal-light mb-1">Entry Fee (₹)</label>
+                <input type="number" name="entry_fee" id="edit_entry_fee" min="0" step="0.01"
+                    value="<?= e((string) ($editEventValues['entry_fee'] ?? '0')) ?>"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div>
+                <label for="edit_max_participants" class="block text-xs font-medium text-charcoal-light mb-1">Max Participants (Blank = Unlimited)</label>
+                <input type="number" name="max_participants" id="edit_max_participants" min="1" step="1"
+                    value="<?= e((string) ($editEventValues['max_participants'] ?? '')) ?>"
+                    placeholder="No limit"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm">
+            </div>
+
+            <div class="md:col-span-2">
+                <label for="edit_event_short_description" class="block text-xs font-medium text-charcoal-light mb-1">Short Description *</label>
+                <textarea name="short_description" id="edit_event_short_description" rows="2" required
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm"><?= e((string) ($editEventValues['short_description'] ?? '')) ?></textarea>
+            </div>
+
+            <div class="md:col-span-2">
+                <label for="edit_event_detailed_description" class="block text-xs font-medium text-charcoal-light mb-1">Detailed Description</label>
+                <textarea name="detailed_description" id="edit_event_detailed_description" rows="4"
+                    class="w-full px-3.5 py-2 border border-charcoal/20 rounded-md focus:outline-none focus:ring-1 focus:ring-forest text-sm"><?= e((string) ($editEventValues['detailed_description'] ?? '')) ?></textarea>
+            </div>
+
+            <div class="md:col-span-2 flex justify-end gap-3 pt-2">
+                <button type="button"
+                    onclick="document.getElementById('editEventFormCard').classList.add('hidden')"
+                    class="inline-flex items-center justify-center px-5 py-2.5 bg-ivory-dark text-charcoal text-sm font-medium rounded-md hover:bg-gold/20 border border-charcoal/10 transition-colors whitespace-nowrap cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit" name="update_event" value="1"
+                    class="inline-flex items-center justify-center px-5 py-2.5 bg-forest text-white text-sm font-medium rounded-md hover:bg-forest-dark transition-colors shadow-sm whitespace-nowrap cursor-pointer">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
 
     <!-- Main Content -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8 items-start">

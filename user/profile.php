@@ -497,8 +497,7 @@ ob_start();
                         <!-- Change Password -->
                         <div
                             class="flex flex-col md:flex-row items-center justify-between
-                                   gap-4 border-b border-charcoal/10
-                                   py-5"
+                                   gap-4 py-5"
                         >
 
                             <div class="min-w-0">
@@ -525,75 +524,6 @@ ob_start();
                             >
                                 Change
                             </a>
-
-                        </div>
-
-
-                        <!-- Two Factor -->
-                        <div
-                            class="flex flex-col md:flex-row items-center justify-between
-                                   gap-4 border-b border-charcoal/10
-                                   py-5"
-                        >
-
-                            <div class="min-w-0">
-
-                                <h4 class="text-sm font-bold text-charcoal">
-                                    Two-Factor Auth
-                                </h4>
-
-                                <p class="mt-1 text-xs text-charcoal-light">
-                                    Add extra account security
-                                </p>
-
-                            </div>
-
-
-                            <button
-                                type="button"
-                                class="shrink-0 rounded-md
-                                       border border-charcoal/20
-                                       px-4 py-1.5 text-xs font-bold
-                                       text-charcoal
-                                       transition-colors
-                                       hover:bg-ivory"
-                            >
-                                Enable
-                            </button>
-
-                        </div>
-
-
-                        <!-- Active Sessions -->
-                        <div
-                            class="flex flex-col md:flex-row items-center justify-between
-                                   gap-4 py-5"
-                        >
-
-                            <div class="min-w-0">
-
-                                <h4 class="text-sm font-bold text-charcoal">
-                                    Active Sessions
-                                </h4>
-
-                                <p class="mt-1 text-xs text-charcoal-light">
-                                    Manage logged-in devices
-                                </p>
-
-                            </div>
-
-
-                            <button
-                                type="button"
-                                class="shrink-0 rounded-md
-                                       border border-charcoal/20
-                                       px-4 py-1.5 text-xs font-bold
-                                       text-charcoal
-                                       transition-colors
-                                       hover:bg-ivory"
-                            >
-                                View
-                            </button>
 
                         </div>
 
@@ -887,6 +817,11 @@ ob_start();
 
 
 
+                <?php
+                // Set to true to make Account Preferences visible again in the future
+                $showAccountPreferences = false;
+                if ($showAccountPreferences):
+                ?>
                 <!--
                      ACCOUNT PREFERENCES
                      -->
@@ -1125,52 +1060,11 @@ ob_start();
                     </div>
 
                 </section>
+                <?php endif; ?>
 
             </div>
 
         </div>
-
-
-
-        <!--=======
-             DANGER ZONE
-            ======= -->
-        <section
-            class="mt-8 w-full rounded-2xl border
-                   border-red-200 bg-white p-6 md:p-8 shadow-sm
-                   sm:p-7 lg:p-8"
-        >
-
-            <h3
-                class="font-serif text-xl font-bold
-                       uppercase tracking-wide text-red-700"
-            >
-                Danger Zone
-            </h3>
-
-
-            <p
-                class="mt-2 max-w-2xl text-sm leading-6
-                       text-red-600/80"
-            >
-                Permanently delete your KarmaSetu account and associated
-                personal data. This action cannot be undone.
-            </p>
-
-
-            <button
-                type="button"
-                class="mt-5 rounded-lg border-2
-                       border-red-200 px-6 py-2.5
-                       text-sm font-bold text-red-600
-                       transition-colors
-                       hover:border-red-300
-                       hover:bg-red-50"
-            >
-                Delete Account
-            </button>
-
-        </section>
 
     </div>
 

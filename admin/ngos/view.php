@@ -217,21 +217,6 @@ ob_start();
                             </p>
                         </div>
                     <?php endif; ?>
-
-                    <div>
-                        <h3 class="text-sm font-semibold text-forest mb-2">Service Areas</h3>
-                        <?php if (!empty($serviceAreas)): ?>
-                            <div class="flex flex-wrap gap-2">
-                                <?php foreach ($serviceAreas as $area): ?>
-                                    <span class="inline-block bg-ivory border border-gold/30 text-charcoal text-xs px-3 py-1 rounded-full">
-                                        <?= e($area) ?>
-                                    </span>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php else: ?>
-                            <p class="text-sm text-charcoal-light">Not specified</p>
-                        <?php endif; ?>
-                    </div>
                 </div>
             </div>
 

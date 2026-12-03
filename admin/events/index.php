@@ -212,8 +212,13 @@ ob_start();
                                 <td class="px-4 lg:px-6 py-4 text-sm text-right">
                                     <div class="flex items-center justify-end gap-2">
                                         <a href="<?= baseUrl('admin/events/view.php?id=' . $event['id']) ?>"
-                                           class="inline-flex justify-center items-center px-3 py-1.5 border border-forest text-forest hover:bg-forest hover:text-white text-xs font-medium rounded-md">
+                                           class="inline-flex justify-center items-center px-3 py-1.5 border border-forest text-forest hover:bg-forest hover:text-white text-xs font-medium rounded-md whitespace-nowrap">
                                             View
+                                        </a>
+
+                                        <a href="<?= baseUrl('admin/events/view.php?id=' . $event['id'] . '&edit=1') ?>"
+                                           class="inline-flex justify-center items-center px-3 py-1.5 border border-gold text-charcoal hover:bg-gold/20 text-xs font-medium rounded-md whitespace-nowrap">
+                                            Edit
                                         </a>
 
                                         <?php if ($event['status'] === 'upcoming'): ?>

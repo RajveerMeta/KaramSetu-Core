@@ -189,10 +189,26 @@ $suspendedUsers = (int) $summary['suspended_users'];
 $newUsers = (int) $summary['new_users'];
 
 // Fetch filtered users
-$sql = "SELECT id, name, email, created_at, status
+$sql = "SELECT users.id,
+               users.name,
+               users.email,
+               users.created_at,
+               users.status,
+               COALESCE((
+                   SELECT COUNT(*)
+                   FROM contributions c
+                   WHERE c.user_id = users.id
+                     AND c.fulfillment_status != 'cancelled'
+               ), 0) AS total_contributions,
+               COALESCE((
+                   SELECT up.karma_points
+                   FROM user_profiles up
+                   WHERE up.user_id = users.id
+                   LIMIT 1
+               ), 0) AS karma_points
         FROM users
         $where
-        ORDER BY id DESC";
+        ORDER BY users.id DESC";
 
 $result = mysqli_query($con, $sql);
 

@@ -299,12 +299,12 @@ ob_start();
         <table class="w-full min-w-[1000px] table-fixed border-collapse">
 
             <colgroup>
-                <col style="width: 24%;">
+                <col style="width: 22%;">
                 <col style="width: 16%;">
                 <col style="width: 20%;">
                 <col style="width: 16%;">
                 <col style="width: 12%;">
-                <col style="width: 12%;">
+                <col style="width: 14%;">
             </colgroup>
 
             <thead>
@@ -411,13 +411,20 @@ ob_start();
                             </td>
 
                             <td class="px-5 py-5 align-top">
-                                <div class="flex flex-col items-start gap-3">
+                                <div class="flex flex-col items-start gap-2">
 
                                     <a
                                         href="<?= e(baseUrl('admin/causes/view.php?id=' . (int) $cause['id'])) ?>"
-                                        class="text-sm font-semibold text-forest hover:underline"
+                                        class="inline-flex w-28 items-center justify-center rounded-md border border-forest px-3 py-1.5 text-xs font-medium text-forest transition-colors hover:bg-forest hover:text-white whitespace-nowrap"
                                     >
                                         View Details
+                                    </a>
+
+                                    <a
+                                        href="<?= e(baseUrl('admin/causes/view.php?id=' . (int) $cause['id'] . '&edit=1')) ?>"
+                                        class="inline-flex w-28 items-center justify-center rounded-md border border-gold px-3 py-1.5 text-xs font-medium text-charcoal transition-colors hover:bg-gold/20 whitespace-nowrap"
+                                    >
+                                        Edit Cause
                                     </a>
 
                                     <?php if ($cause['status'] === 'active' || $cause['status'] === 'suspended'): ?>
@@ -441,7 +448,7 @@ ob_start();
                                                 type="submit"
                                                 name="update_status"
                                                 value="1"
-                                                class="text-sm font-semibold <?= $cause['status'] === 'active' ? 'text-red-700' : 'text-green-700' ?> hover:underline"
+                                                class="inline-flex w-28 items-center justify-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer <?= $cause['status'] === 'active' ? 'border-red-200 text-red-600 hover:bg-red-50' : 'border-green-200 text-green-700 hover:bg-ivory' ?>"
                                             >
                                                 <?= $cause['status'] === 'active' ? 'Suspend' : 'Activate' ?>
                                             </button>

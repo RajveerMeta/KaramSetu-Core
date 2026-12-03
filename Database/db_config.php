@@ -117,22 +117,34 @@ try {
         throw new Exception("Stories table creation failed: " . mysqli_error($con));
     }
 
-    $storiesCountRes = mysqli_query($con, "SELECT COUNT(*) AS cnt FROM stories");
-    $storiesCount = $storiesCountRes ? (int)(mysqli_fetch_assoc($storiesCountRes)['cnt'] ?? 0) : 0;
-    if ($storiesCount === 0) {
-        $storyStmt = mysqli_prepare($con, "INSERT INTO stories (quote, author_name, author_role, contributor_short, ngo_name, community_name, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        if ($storyStmt) {
-            $sQuote = "I didn't have much money to give. But I had a box of warm clothes my family no longer needed. Knowing exactly which community received them made all the difference.";
-            $sAuthor = "Priya Sharma";
-            $sRole = "KarmaSetu Contributor";
-            $sShort = "Priya";
-            $sNgo = "Warmth India";
-            $sComm = "Himachal";
-            $sImg = "https://images.unsplash.com/photo-1559027615-cd4628902d4a?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80";
-            mysqli_stmt_bind_param($storyStmt, "sssssss", $sQuote, $sAuthor, $sRole, $sShort, $sNgo, $sComm, $sImg);
-            mysqli_stmt_execute($storyStmt);
-            mysqli_stmt_close($storyStmt);
+    $storiesSeededRes = mysqli_query($con, "SELECT setting_value FROM site_settings WHERE setting_key = 'stories_seeded' LIMIT 1");
+    $storiesAlreadySeeded = ($storiesSeededRes && mysqli_num_rows($storiesSeededRes) > 0);
+    if ($storiesSeededRes) {
+        mysqli_free_result($storiesSeededRes);
+    }
+
+    if (!$storiesAlreadySeeded) {
+        $storiesCountRes = mysqli_query($con, "SELECT COUNT(*) AS cnt FROM stories");
+        $storiesCount = $storiesCountRes ? (int)(mysqli_fetch_assoc($storiesCountRes)['cnt'] ?? 0) : 0;
+        if ($storiesCountRes) {
+            mysqli_free_result($storiesCountRes);
         }
+        if ($storiesCount === 0) {
+            $storyStmt = mysqli_prepare($con, "INSERT INTO stories (quote, author_name, author_role, contributor_short, ngo_name, community_name, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            if ($storyStmt) {
+                $sQuote = "I didn't have much money to give. But I had a box of warm clothes my family no longer needed. Knowing exactly which community received them made all the difference.";
+                $sAuthor = "Priya Sharma";
+                $sRole = "KarmaSetu Contributor";
+                $sShort = "Priya";
+                $sNgo = "Warmth India";
+                $sComm = "Himachal";
+                $sImg = "https://images.unsplash.com/photo-1559027615-cd4628902d4a?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80";
+                mysqli_stmt_bind_param($storyStmt, "sssssss", $sQuote, $sAuthor, $sRole, $sShort, $sNgo, $sComm, $sImg);
+                mysqli_stmt_execute($storyStmt);
+                mysqli_stmt_close($storyStmt);
+            }
+        }
+        mysqli_query($con, "INSERT IGNORE INTO site_settings (setting_key, setting_value) VALUES ('stories_seeded', '1')");
     }
 
 } catch (Exception $e) {

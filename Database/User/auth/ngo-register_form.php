@@ -73,24 +73,6 @@ if (isset($_POST["register_ngo"])) {
         failNgoRegister("Please accept both declarations.");
     }
 
-    // Validate service areas
-    $rawServiceAreas = $_POST["service_areas"] ?? [];
-    if (!is_array($rawServiceAreas) || empty($rawServiceAreas)) {
-        failNgoRegister("Please select a service area.");
-    }
-
-    $serviceAreas = [];
-    foreach ($rawServiceAreas as $area) {
-        $cleanArea = trim($area);
-        if ($cleanArea !== "" && !in_array($cleanArea, $serviceAreas, true)) {
-            $serviceAreas[] = $cleanArea;
-        }
-    }
-
-    if (empty($serviceAreas)) {
-        failNgoRegister("Please select a service area.");
-    }
-
     // Map NGO type to database enum: enum('trust','society','section_8','other')
     $ngoTypeMap = [
         'trust' => 'trust',
@@ -273,17 +255,7 @@ if (isset($_POST["register_ngo"])) {
 
         $ngoId = (int) mysqli_insert_id($con);
 
-        // 3. Insert Service Areas
-        foreach ($serviceAreas as $area) {
-            $areaEsc = mysqli_real_escape_string($con, $area);
-            $serviceAreaSql = "INSERT INTO ngo_service_areas (ngo_id, service_area, created_at)
-                               VALUES ($ngoId, '$areaEsc', NOW())";
-            if (!mysqli_query($con, $serviceAreaSql)) {
-                throw new Exception("Service area registration failed: " . mysqli_error($con));
-            }
-        }
-
-        // 4. Move uploaded files and insert Document records
+        // 3. Move uploaded files and insert Document records
         foreach ($validatedFiles as $field => $fileData) {
             $safeFileName = 'ngo_' . $ngoId . '_' . uniqid() . '_' . bin2hex(random_bytes(4)) . '.' . $fileData['ext'];
             $destPath = $folder . $safeFileName;

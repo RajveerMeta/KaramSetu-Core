@@ -14,68 +14,62 @@ $errorMsg = $_SESSION['change_password_error'] ?? '';
 unset($_SESSION['change_password_success'], $_SESSION['change_password_error']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $errorMsg = 'Invalid security token. Please refresh the page and try again.';
+    $currentPassword = (string) ($_POST['current_password'] ?? '');
+    $newPassword = (string) ($_POST['new_password'] ?? '');
+    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
+
+    if ($currentPassword === '' || $newPassword === '' || $confirmPassword === '') {
+        $errorMsg = 'All password fields are required.';
+    } elseif (strlen($newPassword) < 8 || strlen($newPassword) > 25) {
+        $errorMsg = 'New password must be between 8 and 25 characters.';
+    } elseif (!preg_match('/[A-Z]/', $newPassword)) {
+        $errorMsg = 'New password must include at least one uppercase letter.';
+    } elseif (!preg_match('/[a-z]/', $newPassword)) {
+        $errorMsg = 'New password must include at least one lowercase letter.';
+    } elseif (!preg_match('/\d/', $newPassword)) {
+        $errorMsg = 'New password must include at least one number.';
+    } elseif (!preg_match('/[@$!%*?&]/', $newPassword)) {
+        $errorMsg = 'New password must include at least one special character (@$!%*?&).';
+    } elseif (!preg_match('/^[A-Za-z\d@$!%*?&]{8,25}$/', $newPassword)) {
+        $errorMsg = 'New password contains invalid characters. Only letters, numbers, and @$!%*?& are allowed.';
+    } elseif ($newPassword !== $confirmPassword) {
+        $errorMsg = 'New password and confirm new password do not match.';
     } else {
-        $currentPassword = (string) ($_POST['current_password'] ?? '');
-        $newPassword = (string) ($_POST['new_password'] ?? '');
-        $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
-
-        if ($currentPassword === '' || $newPassword === '' || $confirmPassword === '') {
-            $errorMsg = 'All password fields are required.';
-        } elseif (strlen($newPassword) < 8 || strlen($newPassword) > 25) {
-            $errorMsg = 'New password must be between 8 and 25 characters.';
-        } elseif (!preg_match('/[A-Z]/', $newPassword)) {
-            $errorMsg = 'New password must include at least one uppercase letter.';
-        } elseif (!preg_match('/[a-z]/', $newPassword)) {
-            $errorMsg = 'New password must include at least one lowercase letter.';
-        } elseif (!preg_match('/\d/', $newPassword)) {
-            $errorMsg = 'New password must include at least one number.';
-        } elseif (!preg_match('/[@$!%*?&]/', $newPassword)) {
-            $errorMsg = 'New password must include at least one special character (@$!%*?&).';
-        } elseif (!preg_match('/^[A-Za-z\d@$!%*?&]{8,25}$/', $newPassword)) {
-            $errorMsg = 'New password contains invalid characters. Only letters, numbers, and @$!%*?& are allowed.';
-        } elseif ($newPassword !== $confirmPassword) {
-            $errorMsg = 'New password and confirm new password do not match.';
+        $userStmt = mysqli_prepare($con, "SELECT id, password_hash, status FROM users WHERE id = ? AND role = 'user' LIMIT 1");
+        if (!$userStmt) {
+            $errorMsg = 'Unable to verify your account right now. Please try again.';
         } else {
-            $userStmt = mysqli_prepare($con, "SELECT id, password_hash, status FROM users WHERE id = ? AND role = 'user' LIMIT 1");
-            if (!$userStmt) {
-                $errorMsg = 'Unable to verify your account right now. Please try again.';
+            mysqli_stmt_bind_param($userStmt, 'i', $userId);
+            mysqli_stmt_execute($userStmt);
+            $userRes = mysqli_stmt_get_result($userStmt);
+            $dbUser = $userRes ? mysqli_fetch_assoc($userRes) : null;
+            mysqli_stmt_close($userStmt);
+
+            if (!$dbUser || strtolower(trim($dbUser['status'] ?? '')) !== 'active') {
+                header('Location: ' . baseUrl('auth/logout.php'));
+                exit;
+            } elseif (!hash_equals((string) ($dbUser['password_hash'] ?? ''), $currentPassword)) {
+                $errorMsg = 'Current password is incorrect.';
+            } elseif (hash_equals($currentPassword, $newPassword)) {
+                $errorMsg = 'New password must be different from your current password.';
             } else {
-                mysqli_stmt_bind_param($userStmt, 'i', $userId);
-                mysqli_stmt_execute($userStmt);
-                $userRes = mysqli_stmt_get_result($userStmt);
-                $dbUser = $userRes ? mysqli_fetch_assoc($userRes) : null;
-                mysqli_stmt_close($userStmt);
+                $updateStmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ? AND role = 'user'");
+                if ($updateStmt) {
+                    mysqli_stmt_bind_param($updateStmt, 'si', $newPassword, $userId);
+                    $updated = mysqli_stmt_execute($updateStmt);
+                    mysqli_stmt_close($updateStmt);
 
-                if (!$dbUser || strtolower(trim($dbUser['status'] ?? '')) !== 'active') {
-                    header('Location: ' . baseUrl('auth/logout.php'));
-                    exit;
-                } elseif (!hash_equals((string) ($dbUser['password_hash'] ?? ''), $currentPassword)) {
-                    $errorMsg = 'Current password is incorrect.';
-                } elseif (hash_equals($currentPassword, $newPassword)) {
-                    $errorMsg = 'New password must be different from your current password.';
-                } else {
-                    $updateStmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ? AND role = 'user'");
-                    if ($updateStmt) {
-                        mysqli_stmt_bind_param($updateStmt, 'si', $newPassword, $userId);
-                        $updated = mysqli_stmt_execute($updateStmt);
-                        mysqli_stmt_close($updateStmt);
-
-                        if ($updated) {
-                            $_SESSION['change_password_success'] = 'Your password has been updated successfully.';
-                            header('Location: ' . baseUrl('index.php?page=change-password'));
-                            exit;
-                        }
+                    if ($updated) {
+                        $_SESSION['change_password_success'] = 'Your password has been updated successfully.';
+                        header('Location: ' . baseUrl('index.php?page=change-password'));
+                        exit;
                     }
-                    $errorMsg = 'Unable to update your password. Please try again.';
                 }
+                $errorMsg = 'Unable to update your password. Please try again.';
             }
         }
     }
 }
-
-$csrfToken = getCsrfToken();
 ?>
 <div class="min-h-[calc(100vh-200px)] bg-ivory/40 py-10 lg:py-14 px-4 sm:px-6 lg:px-8">
     <div class="max-w-xl mx-auto">
@@ -111,7 +105,6 @@ $csrfToken = getCsrfToken();
             <?php endif; ?>
 
             <form id="changePasswordForm" class="space-y-6" action="<?= baseUrl('index.php?page=change-password') ?>" method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
                 <div>
                     <div class="flex items-center justify-between mb-2">

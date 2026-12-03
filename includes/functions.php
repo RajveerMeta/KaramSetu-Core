@@ -480,57 +480,6 @@ if (!function_exists('getUserRecentKarmaTransactions')) {
     }
 }
 
-if (!function_exists('getCsrfToken')) {
-    function getCsrfToken() {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        if (empty($_SESSION['csrf_token'])) {
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['csrf_token'];
-    }
-}
-
-if (!function_exists('verifyCsrfToken')) {
-    function verifyCsrfToken($token) {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
-        if (empty($_SESSION['csrf_token']) || !is_string($token) || $token === '') {
-            return false;
-        }
-        return hash_equals($_SESSION['csrf_token'], $token);
-    }
-}
-
-if (!function_exists('getNgoServiceAreas')) {
-    function getNgoServiceAreas($ngoId) {
-        global $con;
-        if (!isset($con) || !$con) {
-            @require_once __DIR__ . '/../Database/db_config.php';
-        }
-        $ngoId = (int)$ngoId;
-        $areas = [];
-        if ($ngoId <= 0 || !isset($con) || !$con) {
-            return $areas;
-        }
-        $stmt = mysqli_prepare($con, "SELECT id, service_area, created_at FROM ngo_service_areas WHERE ngo_id = ? ORDER BY id ASC");
-        if ($stmt) {
-            mysqli_stmt_bind_param($stmt, "i", $ngoId);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            if ($res) {
-                while ($row = mysqli_fetch_assoc($res)) {
-                    $areas[] = $row;
-                }
-            }
-            mysqli_stmt_close($stmt);
-        }
-        return $areas;
-    }
-}
-
 if (!function_exists('getNgoDocuments')) {
     function getNgoDocuments($ngoId) {
         global $con;
@@ -668,6 +617,187 @@ if (!function_exists('handleNgoDonationAction')) {
 
         mysqli_rollback($con);
         return ['msg' => 'Unrecognized action requested.', 'type' => 'error'];
+    }
+}
+
+if (!function_exists('getPasswordResetEligibleAccount')) {
+    /**
+     * Fetch an account by email and evaluate whether it is eligible for password reset.
+     * Returns null on statement preparation failure, otherwise ['account' => ?array, 'eligible' => bool, 'reason' => string].
+     */
+    function getPasswordResetEligibleAccount($con, $email) {
+        $email = strtolower(trim((string) $email));
+        if (!$con || $email === '') {
+            return [
+                'account' => null,
+                'eligible' => false,
+                'reason' => 'Please enter a valid email address.',
+            ];
+        }
+
+        $stmt = mysqli_prepare(
+            $con,
+            "SELECT u.id, u.name, u.email, u.role, u.status,
+                    n.id AS ngo_id, n.name AS ngo_name, n.verification_status
+             FROM users u
+             LEFT JOIN ngos n ON n.user_id = u.id
+             WHERE LOWER(u.email) = ?
+             LIMIT 1"
+        );
+        if (!$stmt) {
+            return null;
+        }
+
+        mysqli_stmt_bind_param($stmt, 's', $email);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $account = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+
+        if (!$account) {
+            return [
+                'account' => null,
+                'eligible' => false,
+                'reason' => 'No account is registered with this email address.',
+            ];
+        }
+
+        $role = strtolower(trim((string) ($account['role'] ?? '')));
+        $userStatus = strtolower(trim((string) ($account['status'] ?? '')));
+        $ngoStatus = strtolower(trim((string) ($account['verification_status'] ?? '')));
+
+        if ($userStatus === 'suspended') {
+            return [
+                'account' => $account,
+                'eligible' => false,
+                'reason' => 'Your account has been suspended. Please contact support for assistance.',
+            ];
+        }
+
+        if ($userStatus === 'inactive') {
+            return [
+                'account' => $account,
+                'eligible' => false,
+                'reason' => 'Your account is currently inactive. Please contact support to reactivate it.',
+            ];
+        }
+
+        if ($role === 'user') {
+            if ($userStatus === 'pending') {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your account is not active yet. Please verify your email address first.',
+                ];
+            }
+            if ($userStatus !== 'active') {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your user account status is not active.',
+                ];
+            }
+            return [
+                'account' => $account,
+                'eligible' => true,
+                'reason' => '',
+            ];
+        }
+
+        if ($role === 'admin') {
+            if ($userStatus !== 'active') {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your administrator account status is not active.',
+                ];
+            }
+            return [
+                'account' => $account,
+                'eligible' => true,
+                'reason' => '',
+            ];
+        }
+
+        if ($role === 'ngo') {
+            if (empty($account['ngo_id'])) {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'No NGO application profile is linked to this email. Please complete NGO registration or contact support.',
+                ];
+            }
+            if ($ngoStatus === 'suspended') {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your NGO account has been suspended. Please contact support for assistance.',
+                ];
+            }
+            if (!in_array($userStatus, ['active', 'pending'], true)) {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your NGO account status is not eligible for password reset.',
+                ];
+            }
+            if (!in_array($ngoStatus, ['approved', 'pending', 'rejected'], true)) {
+                return [
+                    'account' => $account,
+                    'eligible' => false,
+                    'reason' => 'Your NGO verification status is not eligible for password reset.',
+                ];
+            }
+            return [
+                'account' => $account,
+                'eligible' => true,
+                'reason' => '',
+            ];
+        }
+
+        return [
+            'account' => $account,
+            'eligible' => false,
+            'reason' => 'This account role is not eligible for password reset.',
+        ];
+    }
+}
+
+if (!function_exists('validateStrongPasswordInput')) {
+    /**
+     * Validate password & confirmation against KarmaSetu's password policy.
+     * Returns an empty string when valid, or a user-facing error message.
+     */
+    function validateStrongPasswordInput($password, $confirmPassword) {
+        $password = (string) $password;
+        $confirmPassword = (string) $confirmPassword;
+
+        if ($password === '' || $confirmPassword === '') {
+            return 'Both password fields are required.';
+        }
+        if (strlen($password) < 8 || strlen($password) > 25) {
+            return 'Password must be between 8 and 25 characters.';
+        }
+        if (!preg_match('/[A-Z]/', $password)) {
+            return 'Password must include at least one uppercase letter.';
+        }
+        if (!preg_match('/[a-z]/', $password)) {
+            return 'Password must include at least one lowercase letter.';
+        }
+        if (!preg_match('/\d/', $password)) {
+            return 'Password must include at least one number.';
+        }
+        if (!preg_match('/[@$!%*?&]/', $password)) {
+            return 'Password must include at least one special character (@$!%*?&).';
+        }
+        if (!preg_match('/^[A-Za-z\d@$!%*?&]{8,25}$/', $password)) {
+            return 'Password contains invalid characters. Only letters, numbers, and @$!%*?& are allowed.';
+        }
+        if (!hash_equals($password, $confirmPassword)) {
+            return 'Passwords do not match.';
+        }
+
+        return '';
     }
 }
 

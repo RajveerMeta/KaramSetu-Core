@@ -270,7 +270,7 @@ $matcherCounts['books'] = $matcherCounts['items'];
 
     <section class="py-24 bg-forest text-ivory text-center">
         <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 class="text-3xl md:text-4xl font-serif mb-6">Can't find what you're looking for?</h2>
+            <h2 class="text-3xl text-gold md:text-4xl font-serif mb-6">Can't find what you're looking for?</h2>
             <p class="text-ivory/80 text-lg mb-10 font-light">
                 Explore verified NGOs and discover the work happening behind each cause. Or, if you have time to give, find out how you can volunteer.
             </p>

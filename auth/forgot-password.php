@@ -13,11 +13,7 @@ $emailInput = $_SESSION['forgot_pw_email'] ?? '';
 unset($_SESSION['forgot_pw_success'], $_SESSION['forgot_pw_error'], $_SESSION['forgot_pw_email']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $_SESSION['forgot_pw_error'] = 'Invalid security token. Please refresh the page and try again.';
-        header('Location: ' . baseUrl('auth/forgot-password.php'));
-        exit;
-    }
+    
 
     $email = strtolower(trim((string) ($_POST['email'] ?? '')));
     $_SESSION['forgot_pw_email'] = $email;
@@ -52,56 +48,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $attempts[] = $nowTs;
     $_SESSION['forgot_pw_attempts'] = $attempts;
 
-    $genericSuccess = 'If an eligible account matches that email address, a password reset link has been sent. Please check your inbox and spam folder.';
+    $resetSentSuccess = 'A password reset link has been sent to your email address. Please check your inbox and spam folder.';
 
-    $accountStmt = mysqli_prepare(
-        $con,
-        "SELECT u.id, u.name, u.email, u.role, u.status,
-                n.id AS ngo_id, n.name AS ngo_name, n.verification_status
-         FROM users u
-         LEFT JOIN ngos n ON n.user_id = u.id
-         WHERE LOWER(u.email) = ?
-         LIMIT 1"
-    );
-
-    if (!$accountStmt) {
+    $lookup = getPasswordResetEligibleAccount($con, $email);
+    if ($lookup === null) {
         error_log('KarmaSetu ForgotPassword prepare failure.');
         $_SESSION['forgot_pw_error'] = 'Unable to process your request right now. Please try again later.';
         header('Location: ' . baseUrl('auth/forgot-password.php'));
         exit;
     }
 
-    mysqli_stmt_bind_param($accountStmt, 's', $email);
-    mysqli_stmt_execute($accountStmt);
-    $accountRes = mysqli_stmt_get_result($accountStmt);
-    $account = $accountRes ? mysqli_fetch_assoc($accountRes) : null;
-    mysqli_stmt_close($accountStmt);
+    $account = $lookup['account'];
+    $isEligible = $lookup['eligible'];
 
-    if (!$account || strtolower(trim((string) ($account['status'] ?? ''))) !== 'active') {
-        $_SESSION['forgot_pw_error'] = 'This email is not registered as an active user.';
-        header('Location: ' . baseUrl('auth/forgot-password.php'));
-        exit;
-    }
-
-    $isEligible = false;
-    if ($account) {
-        $role = strtolower(trim((string) ($account['role'] ?? '')));
-        $userStatus = strtolower(trim((string) ($account['status'] ?? '')));
-        $ngoStatus = strtolower(trim((string) ($account['verification_status'] ?? '')));
-
-        if ($role === 'user') {
-            $isEligible = ($userStatus === 'active');
-        } elseif ($role === 'ngo') {
-            $hasNgo = !empty($account['ngo_id']);
-            $isEligible = $hasNgo
-                && in_array($userStatus, ['active', 'pending'], true)
-                && in_array($ngoStatus, ['approved', 'pending', 'rejected'], true);
-        }
-    }
-
-    if (!$isEligible) {
-        unset($_SESSION['forgot_pw_email']);
-        $_SESSION['forgot_pw_success'] = $genericSuccess;
+    if (!$isEligible || !$account) {
+        $_SESSION['forgot_pw_error'] = $lookup['reason'] !== ''
+            ? $lookup['reason']
+            : 'No eligible account was found with this email address.';
         header('Location: ' . baseUrl('auth/forgot-password.php'));
         exit;
     }
@@ -120,8 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($cooldownStmt);
 
         if ($inCooldown) {
-            unset($_SESSION['forgot_pw_email']);
-            $_SESSION['forgot_pw_success'] = $genericSuccess;
+            $_SESSION['forgot_pw_error'] = 'A password reset link was already sent recently. Please wait 60 seconds before requesting another.';
             header('Location: ' . baseUrl('auth/forgot-password.php'));
             exit;
         }
@@ -133,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     mysqli_begin_transaction($con);
 
     try {
-        $delStmt = mysqli_prepare($con, 'DELETE FROM password_resets WHERE email = ?');
+        $delStmt = mysqli_prepare($con, 'DELETE FROM password_resets WHERE email = ? OR expires_at < NOW()');
         if (!$delStmt) {
             throw new Exception('Unable to clear previous reset tokens.');
         }
@@ -199,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         mysqli_commit($con);
         unset($_SESSION['forgot_pw_email']);
-        $_SESSION['forgot_pw_success'] = $genericSuccess;
+        $_SESSION['forgot_pw_success'] = $resetSentSuccess;
     } catch (\Throwable $e) {
         mysqli_rollback($con);
         error_log('KarmaSetu ForgotPassword error: ' . $e->getMessage());
@@ -209,8 +171,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ' . baseUrl('auth/forgot-password.php'));
     exit;
 }
-
-$csrfToken = getCsrfToken();
 
 ob_start();
 ?>
@@ -225,7 +185,7 @@ ob_start();
             <div class="text-center mb-8">
                 <h1 class="text-3xl font-serif font-bold text-forest mb-2">Forgot Password?</h1>
                 <p class="text-charcoal-light text-sm leading-relaxed">
-                    Enter the email address registered with your KarmaSetu User or NGO account and we will send you a password reset link.
+                    Enter the email address registered with your KarmaSetu account and we will send you a password reset link.
                 </p>
             </div>
 
@@ -242,7 +202,6 @@ ob_start();
             <?php endif; ?>
 
             <form id="ForgotPasswordForm" class="space-y-6 validation-form" action="<?= baseUrl('auth/forgot-password.php') ?>" method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
                 <div class="space-y-5">
                     <div>
@@ -277,10 +236,12 @@ ob_start();
 <script>
 $(document).ready(function () {
     $('#ForgotPasswordForm').on('submit', function (e) {
-        if (!e.isDefaultPrevented()) {
-            var btn = $('#forgotSubmitBtn');
-            btn.prop('disabled', true).text('Sending...');
-        }
+        var btn = $('#forgotSubmitBtn');
+        setTimeout(function () {
+            if (!e.isDefaultPrevented()) {
+                btn.prop('disabled', true).text('Sending...');
+            }
+        }, 0);
     });
 });
 </script>

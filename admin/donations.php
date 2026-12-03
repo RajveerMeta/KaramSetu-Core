@@ -7,4 +7,4 @@ $content = '<div class="max-w-7xl mx-auto px-4 py-20 text-center">
     <p class="text-charcoal-light">This is a temporary development fallback.</p>
 </div>';
 
-require_once __DIR__ . '/../includes/layouts/main.php';
+require_once __DIR__ . '/../includes/layouts/admin.php';

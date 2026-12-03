@@ -137,6 +137,220 @@ if (isset($_POST['update_status'])) {
     exit;
 }
 
+/* Update event details (admin can edit any event) */
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['update_event'])) {
+    $editTitle = trim((string) ($_POST['title'] ?? ''));
+    $editCategory = trim((string) ($_POST['category'] ?? ''));
+    $editLocation = trim((string) ($_POST['location'] ?? ''));
+    $editEventDate = trim((string) ($_POST['event_date'] ?? ''));
+    $editStartTimeRaw = trim((string) ($_POST['start_time'] ?? ''));
+    $editEndTimeRaw = trim((string) ($_POST['end_time'] ?? ''));
+    $editEntryFeeRaw = trim((string) ($_POST['entry_fee'] ?? ''));
+    $editMaxPartRaw = trim((string) ($_POST['max_participants'] ?? ''));
+    $editStatus = strtolower(trim((string) ($_POST['status'] ?? '')));
+    $editShortDesc = trim((string) ($_POST['short_description'] ?? ''));
+    $editDetailedDesc = trim((string) ($_POST['detailed_description'] ?? ''));
+
+    $editError = '';
+    $startTimeParam = null;
+    $endTimeParam = null;
+
+    if ($editTitle === '' || mb_strlen($editTitle, 'UTF-8') > 200) {
+        $editError = 'Event title is required and must be 200 characters or fewer.';
+    } elseif ($editCategory === '' || mb_strlen($editCategory, 'UTF-8') > 100) {
+        $editError = 'Category is required and must be 100 characters or fewer.';
+    } elseif ($editLocation === '' || mb_strlen($editLocation, 'UTF-8') > 255) {
+        $editError = 'Location is required and must be 255 characters or fewer.';
+    } elseif (!in_array($editStatus, ['upcoming', 'completed', 'cancelled'], true)) {
+        $editError = 'Invalid event status selected.';
+    } elseif ($editShortDesc === '') {
+        $editError = 'Short description is required.';
+    } else {
+        $dateObj = DateTime::createFromFormat('Y-m-d', $editEventDate);
+        if (!$dateObj || $dateObj->format('Y-m-d') !== $editEventDate) {
+            $editError = 'Please enter a valid event date (YYYY-MM-DD).';
+        }
+    }
+
+    if ($editError === '' && $editStartTimeRaw !== '') {
+        $stObj = DateTime::createFromFormat('H:i', $editStartTimeRaw) ?: DateTime::createFromFormat('H:i:s', $editStartTimeRaw);
+        if (!$stObj) {
+            $editError = 'Please enter a valid start time.';
+        } else {
+            $startTimeParam = $stObj->format('H:i:s');
+        }
+    }
+
+    if ($editError === '' && $editEndTimeRaw !== '') {
+        $etObj = DateTime::createFromFormat('H:i', $editEndTimeRaw) ?: DateTime::createFromFormat('H:i:s', $editEndTimeRaw);
+        if (!$etObj) {
+            $editError = 'Please enter a valid end time.';
+        } else {
+            $endTimeParam = $etObj->format('H:i:s');
+        }
+    }
+
+    if ($editError === '' && $startTimeParam !== null && $endTimeParam !== null && $endTimeParam < $startTimeParam) {
+        $editError = 'End time cannot be earlier than start time.';
+    }
+
+    $entryFeeVal = 0.0;
+    if ($editError === '' && $editEntryFeeRaw !== '') {
+        if (!is_numeric($editEntryFeeRaw) || (float) $editEntryFeeRaw < 0) {
+            $editError = 'Entry fee must be a valid non-negative number.';
+        } else {
+            $entryFeeVal = (float) $editEntryFeeRaw;
+        }
+    }
+
+    $maxPartParam = null;
+    if ($editError === '' && $editMaxPartRaw !== '') {
+        if (!ctype_digit($editMaxPartRaw) || (int) $editMaxPartRaw <= 0) {
+            $editError = 'Max participants must be a positive whole number.';
+        } else {
+            $maxPartParam = (int) $editMaxPartRaw;
+        }
+    }
+
+    $newImagePath = $event['event_image'] ?? null;
+    $uploadedNewDiskPath = null;
+
+    if ($editError === '' && isset($_FILES['event_image']) && $_FILES['event_image']['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($_FILES['event_image']['error'] !== UPLOAD_ERR_OK) {
+            $editError = 'Image upload failed. Please try again.';
+        } else {
+            $imgName = (string) ($_FILES['event_image']['name'] ?? '');
+            $imgTmp = (string) ($_FILES['event_image']['tmp_name'] ?? '');
+            $imgSize = (int) ($_FILES['event_image']['size'] ?? 0);
+            $imgExt = strtolower(pathinfo($imgName, PATHINFO_EXTENSION));
+            $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mimeType = $finfo ? finfo_file($finfo, $imgTmp) : '';
+            if ($finfo) {
+                finfo_close($finfo);
+            }
+
+            if (!in_array($imgExt, $allowedExts, true) || !in_array($mimeType, $allowedMimes, true)) {
+                $editError = 'Only valid JPG, JPEG, PNG, and WEBP images are allowed.';
+            } elseif ($imgSize > 2 * 1024 * 1024) {
+                $editError = 'Image size must be less than 2MB.';
+            } else {
+                $uploadDir = __DIR__ . '/../../../uploads/events/';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0777, true);
+                }
+                $generatedName = 'event_' . $eventId . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $imgExt;
+                if (move_uploaded_file($imgTmp, $uploadDir . $generatedName)) {
+                    $newImagePath = 'uploads/events/' . $generatedName;
+                    $uploadedNewDiskPath = $uploadDir . $generatedName;
+                } else {
+                    $editError = 'Failed to save the uploaded image.';
+                }
+            }
+        }
+    }
+
+    if ($editError !== '') {
+        $_SESSION['event_edit_error'] = $editError;
+        $_SESSION['event_edit_old'] = [
+            'title' => $editTitle,
+            'category' => $editCategory,
+            'location' => $editLocation,
+            'event_date' => $editEventDate,
+            'start_time' => $editStartTimeRaw,
+            'end_time' => $editEndTimeRaw,
+            'entry_fee' => $editEntryFeeRaw,
+            'max_participants' => $editMaxPartRaw,
+            'status' => $editStatus,
+            'short_description' => $editShortDesc,
+            'detailed_description' => $editDetailedDesc,
+        ];
+        header('Location: ' . baseUrl('admin/events/view.php?id=' . $eventId . '&edit=1'));
+        exit;
+    }
+
+    $detailedDescParam = $editDetailedDesc !== '' ? $editDetailedDesc : null;
+
+    $upStmt = mysqli_prepare(
+        $con,
+        'UPDATE events
+         SET title = ?, category = ?, location = ?, event_date = ?, start_time = ?, end_time = ?, entry_fee = ?, max_participants = ?, status = ?, short_description = ?, detailed_description = ?, event_image = ?, updated_at = NOW()
+         WHERE id = ?'
+    );
+
+    if ($upStmt) {
+        mysqli_stmt_bind_param(
+            $upStmt,
+            'ssssssdissssi',
+            $editTitle,
+            $editCategory,
+            $editLocation,
+            $editEventDate,
+            $startTimeParam,
+            $endTimeParam,
+            $entryFeeVal,
+            $maxPartParam,
+            $editStatus,
+            $editShortDesc,
+            $detailedDescParam,
+            $newImagePath,
+            $eventId
+        );
+
+        if (mysqli_stmt_execute($upStmt)) {
+            mysqli_stmt_close($upStmt);
+
+            $oldImageRel = (string) ($event['event_image'] ?? '');
+            if ($uploadedNewDiskPath !== null && $oldImageRel !== '' && $oldImageRel !== $newImagePath) {
+                $refStmt = mysqli_prepare($con, 'SELECT COUNT(*) AS cnt FROM events WHERE event_image = ? AND id != ?');
+                $otherRefs = 1;
+                if ($refStmt) {
+                    mysqli_stmt_bind_param($refStmt, 'si', $oldImageRel, $eventId);
+                    mysqli_stmt_execute($refStmt);
+                    $refRes = mysqli_stmt_get_result($refStmt);
+                    $otherRefs = $refRes ? (int) (mysqli_fetch_assoc($refRes)['cnt'] ?? 1) : 1;
+                    mysqli_stmt_close($refStmt);
+                }
+                if ($otherRefs === 0) {
+                    $oldImageDisk = __DIR__ . '/../../../uploads/events/' . basename($oldImageRel);
+                    if (is_file($oldImageDisk)) {
+                        @unlink($oldImageDisk);
+                    }
+                }
+            }
+
+            $_SESSION['event_message'] = 'Event details updated successfully.';
+            $_SESSION['event_message_type'] = 'success';
+            header('Location: ' . baseUrl('admin/events/view.php?id=' . $eventId));
+            exit;
+        }
+        mysqli_stmt_close($upStmt);
+    }
+
+    if ($uploadedNewDiskPath !== null && is_file($uploadedNewDiskPath)) {
+        @unlink($uploadedNewDiskPath);
+    }
+
+    $_SESSION['event_edit_error'] = 'Unable to update event details. Please try again.';
+    $_SESSION['event_edit_old'] = [
+        'title' => $editTitle,
+        'category' => $editCategory,
+        'location' => $editLocation,
+        'event_date' => $editEventDate,
+        'start_time' => $editStartTimeRaw,
+        'end_time' => $editEndTimeRaw,
+        'entry_fee' => $editEntryFeeRaw,
+        'max_participants' => $editMaxPartRaw,
+        'status' => $editStatus,
+        'short_description' => $editShortDesc,
+        'detailed_description' => $editDetailedDesc,
+    ];
+    header('Location: ' . baseUrl('admin/events/view.php?id=' . $eventId . '&edit=1'));
+    exit;
+}
+
 /* Mark attendee as attended */
 if (isset($_POST['mark_attended_booking_id'])) {
     $bookingId = (int)$_POST['mark_attended_booking_id'];
@@ -296,5 +510,38 @@ if (!empty($event['ngo_state'])) {
 
 if (empty($ngoLocation)) {
     $ngoLocation = 'Not specified';
+}
+
+/* Edit form state & category options */
+$eventEditError = trim((string) ($_SESSION['event_edit_error'] ?? ''));
+$eventEditOld = $_SESSION['event_edit_old'] ?? null;
+unset($_SESSION['event_edit_error'], $_SESSION['event_edit_old']);
+
+$showEditForm = (isset($_GET['edit']) && $_GET['edit'] === '1') || $eventEditError !== '';
+$editEventValues = is_array($eventEditOld) ? $eventEditOld : [
+    'title' => (string) ($event['title'] ?? ''),
+    'category' => (string) ($event['category'] ?? ''),
+    'location' => (string) ($event['location'] ?? ''),
+    'event_date' => (string) ($event['event_date'] ?? ''),
+    'start_time' => !empty($event['start_time']) ? substr((string) $event['start_time'], 0, 5) : '',
+    'end_time' => !empty($event['end_time']) ? substr((string) $event['end_time'], 0, 5) : '',
+    'entry_fee' => (string) ($event['entry_fee'] ?? '0'),
+    'max_participants' => $event['max_participants'] !== null ? (string) $event['max_participants'] : '',
+    'status' => (string) ($event['status'] ?? 'upcoming'),
+    'short_description' => (string) ($event['short_description'] ?? ''),
+    'detailed_description' => (string) ($event['detailed_description'] ?? ''),
+];
+
+$eventCategoryOptions = [
+    'workshop' => 'Workshop / Skill Building',
+    'education' => 'Education',
+    'fundraising' => 'Fundraising',
+    'fundraiser' => 'Fundraiser',
+    'health' => 'Health Camp',
+    'environment' => 'Environment',
+    'community' => 'Community Gathering',
+];
+if (($editEventValues['category'] ?? '') !== '' && !array_key_exists($editEventValues['category'], $eventCategoryOptions)) {
+    $eventCategoryOptions[$editEventValues['category']] = ucwords(str_replace('_', ' ', $editEventValues['category']));
 }
 ?>

@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../Database/db_config.php';
+
+getSiteLogo();
 $ngoId = '';
 ob_start();
 ?>
@@ -281,36 +284,6 @@ ob_start();
                         <div>
                             <label for="mission" class="block text-sm font-bold text-charcoal mb-2">Mission Statement *</label>
                             <textarea id="mission" name="mission" rows="3" required class="w-full px-4 py-3 border border-charcoal/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-gold focus:border-gold transition-all bg-ivory/30 focus:bg-white text-charcoal resize-none" placeholder="What is the core mission of your organization?" data-validate="required"></textarea>
-                        </div>
-                        
-                        <div>
-                            <label class="block text-sm font-bold text-charcoal mb-3">Areas You Serve *</label>
-                            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" data-validate="required min-items" data-min-items="1" value="Local Community" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">Local Community</span>
-                                </label>
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" value="District" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">District</span>
-                                </label>
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" value="State" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">State</span>
-                                </label>
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" value="National" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">National</span>
-                                </label>
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" value="Rural Communities" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">Rural Communities</span>
-                                </label>
-                                <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                    <input type="checkbox" name="service_areas[]" value="Urban Communities" class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                    <span class="text-sm text-charcoal font-medium">Urban Communities</span>
-                                </label>
-                            </div>
                         </div>
                         
                         <div>

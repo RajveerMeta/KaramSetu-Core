@@ -6,164 +6,216 @@ if (!empty($_SESSION['user_id'])) {
     redirectUserToHomeDashboard();
 }
 
-$errorMsg = '';
-$token = trim($_GET['token'] ?? '');
+$tokenError = '';
+$formError = '';
+$token = trim((string) ($_GET['token'] ?? ''));
+$tokenHash = '';
+$reset = null;
+$eligibleAccount = null;
 
 if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
-    $errorMsg = 'Invalid or expired password reset link.';
+    $tokenError = 'Invalid or expired password reset link.';
 } else {
     $tokenHash = hash('sha256', $token);
 
     $stmt = mysqli_prepare($con, "SELECT email FROM password_resets WHERE token_hash = ? AND expires_at > NOW() LIMIT 1");
-    mysqli_stmt_bind_param($stmt, 's', $tokenHash);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-    $reset = mysqli_fetch_assoc($result);
-    mysqli_stmt_close($stmt);
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 's', $tokenHash);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        $reset = $result ? mysqli_fetch_assoc($result) : null;
+        mysqli_stmt_close($stmt);
+    }
 
     if (!$reset) {
-        $errorMsg = 'Invalid or expired password reset link.';
+        $tokenError = 'Invalid or expired password reset link.';
     } else {
-        $userStmt = mysqli_prepare($con, "SELECT id, status FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1");
-        if ($userStmt) {
-            mysqli_stmt_bind_param($userStmt, 's', $reset['email']);
-            mysqli_stmt_execute($userStmt);
-            $userRes = mysqli_stmt_get_result($userStmt);
-            $userRow = $userRes ? mysqli_fetch_assoc($userRes) : null;
-            mysqli_stmt_close($userStmt);
-
-            if (!$userRow || strtolower(trim((string) ($userRow['status'] ?? ''))) !== 'active') {
-                $errorMsg = 'This email is not registered as an active user.';
-            }
+        $lookup = getPasswordResetEligibleAccount($con, $reset['email']);
+        if ($lookup === null) {
+            $tokenError = 'Unable to verify user account right now.';
+        } elseif (!$lookup['eligible'] || !$lookup['account']) {
+            $tokenError = $lookup['reason'] !== ''
+                ? $lookup['reason']
+                : 'This account is currently not eligible for a password reset.';
         } else {
-            $errorMsg = 'Unable to verify user account right now.';
+            $eligibleAccount = $lookup['account'];
         }
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $errorMsg === '') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tokenError === '') {
+    $password = (string) ($_POST['new_password'] ?? '');
+    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
 
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $errorMsg = 'Invalid security token. Please try again.';
+    $validationError = validateStrongPasswordInput($password, $confirmPassword);
+    if ($validationError !== '') {
+        $formError = $validationError;
     } else {
-        $password = $_POST['new_password'] ?? '';
-        $confirmPassword = $_POST['confirm_password'] ?? '';
+        mysqli_begin_transaction($con);
 
-        if ($password === '' || $confirmPassword === '') {
-            $errorMsg = 'Both password fields are required.';
-        } elseif (strlen($password) < 8 || strlen($password) > 25) {
-            $errorMsg = 'Password must be between 8 and 25 characters.';
-        } elseif ($password !== $confirmPassword) {
-            $errorMsg = 'Passwords do not match.';
-        } else {
-            mysqli_begin_transaction($con);
-
-            try {
-                $stmt = mysqli_prepare($con, "SELECT id FROM password_resets WHERE token_hash = ? AND expires_at > NOW() FOR UPDATE");
-                mysqli_stmt_bind_param($stmt, 's', $tokenHash);
-                mysqli_stmt_execute($stmt);
-                $result = mysqli_stmt_get_result($stmt);
-                $validToken = mysqli_fetch_assoc($result);
-                mysqli_stmt_close($stmt);
-
-                if (!$validToken) {
-                    throw new Exception('Reset link has expired or already been used.');
-                }
-
-                $stmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE email = ?");
-                mysqli_stmt_bind_param($stmt, 'ss', $password, $reset['email']);
-
-                if (!mysqli_stmt_execute($stmt) || mysqli_stmt_affected_rows($stmt) !== 1) {
-                    throw new Exception('Unable to update password.');
-                }
-
-                mysqli_stmt_close($stmt);
-
-                $stmt = mysqli_prepare($con, "DELETE FROM password_resets WHERE email = ?");
-                mysqli_stmt_bind_param($stmt, 's', $reset['email']);
-                mysqli_stmt_execute($stmt);
-                mysqli_stmt_close($stmt);
-
-                mysqli_commit($con);
-
-                $_SESSION['reset_pw_success'] = 'Password reset successfully. Please login.';
-                header('Location: ' . baseUrl('auth/login.php'));
-                exit;
-
-            } catch (Throwable $e) {
-                mysqli_rollback($con);
-                error_log($e->getMessage());
-                $errorMsg = 'Unable to reset password. Please request a new reset link.';
+        try {
+            $stmt = mysqli_prepare($con, "SELECT id FROM password_resets WHERE token_hash = ? AND expires_at > NOW() FOR UPDATE");
+            if (!$stmt) {
+                throw new Exception('Unable to validate reset token.');
             }
+            mysqli_stmt_bind_param($stmt, 's', $tokenHash);
+            mysqli_stmt_execute($stmt);
+            $result = mysqli_stmt_get_result($stmt);
+            $validToken = $result ? mysqli_fetch_assoc($result) : null;
+            mysqli_stmt_close($stmt);
+
+            if (!$validToken) {
+                throw new Exception('Reset link has expired or already been used.');
+            }
+
+            $accountId = (int) $eligibleAccount['id'];
+            $stmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?");
+            if (!$stmt) {
+                throw new Exception('Unable to prepare password update.');
+            }
+            mysqli_stmt_bind_param($stmt, 'si', $password, $accountId);
+            $updated = mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+
+            if (!$updated) {
+                throw new Exception('Unable to update password.');
+            }
+
+            $delStmt = mysqli_prepare($con, "DELETE FROM password_resets WHERE LOWER(email) = LOWER(?) OR expires_at < NOW()");
+            if ($delStmt) {
+                mysqli_stmt_bind_param($delStmt, 's', $reset['email']);
+                mysqli_stmt_execute($delStmt);
+                mysqli_stmt_close($delStmt);
+            }
+
+            mysqli_commit($con);
+
+            $_SESSION['reset_pw_success'] = 'Password reset successfully. Please login with your new password.';
+            header('Location: ' . baseUrl('auth/login.php'));
+            exit;
+        } catch (Throwable $e) {
+            mysqli_rollback($con);
+            error_log('KarmaSetu ResetPassword error: ' . $e->getMessage());
+            $tokenError = 'Unable to reset password. Please request a new reset link.';
         }
     }
 }
-
-$csrfToken = getCsrfToken();
 
 ob_start();
 ?>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-12">
-    <div class="max-w-md w-full bg-white p-8 rounded-2xl shadow-sm border border-gold/20">
+<div class="min-h-[calc(100vh-200px)] flex items-center justify-center px-4 py-16 sm:px-6 lg:px-8">
+    <div class="max-w-md w-full bg-white p-8 sm:p-10 rounded-2xl shadow-sm border border-gold/20 relative overflow-hidden">
 
-        <h1 class="text-3xl font-serif font-bold text-forest text-center mb-3">
-            Reset Password
-        </h1>
+        <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-gold/10 rounded-full blur-xl z-0 pointer-events-none"></div>
+        <div class="absolute bottom-0 left-0 -mb-4 -ml-4 w-24 h-24 bg-forest/5 rounded-full blur-xl z-0 pointer-events-none"></div>
 
-        <p class="text-center text-charcoal-light text-sm mb-6">
-            Create a new password for your KarmaSetu account.
-        </p>
+        <div class="relative z-10">
+            <h1 class="text-3xl font-serif font-bold text-forest text-center mb-2">
+                Reset Password
+            </h1>
 
-        <?php if ($errorMsg !== ''): ?>
-            <div class="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-                <?= e($errorMsg) ?>
+            <p class="text-center text-charcoal-light text-sm mb-6">
+                Create a new password for your KarmaSetu account.
+            </p>
+
+            <?php if ($tokenError !== ''): ?>
+                <div class="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+                    <?= e($tokenError) ?>
+                </div>
+
+                <a href="<?= baseUrl('auth/forgot-password.php') ?>"
+                   class="w-full inline-flex justify-center py-3 px-4 rounded-full bg-forest text-white text-sm font-bold hover:bg-forest-dark transition-colors shadow-md">
+                    Request New Reset Link
+                </a>
+
+            <?php else: ?>
+
+                <?php if ($formError !== ''): ?>
+                    <div class="mb-5 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+                        <?= e($formError) ?>
+                    </div>
+                <?php endif; ?>
+
+                <form id="ResetPasswordForm" method="POST" action="<?= baseUrl('auth/reset-password.php?token=' . urlencode($token)) ?>" class="space-y-5 validation-form" novalidate>
+
+                    <div>
+                        <label for="new_password" class="block text-sm font-medium text-charcoal mb-1">
+                            New Password
+                        </label>
+                        <div class="relative">
+                            <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="25"
+                                   autocomplete="new-password"
+                                   class="appearance-none block w-full px-4 py-3 pr-16 border border-charcoal/20 rounded-lg text-charcoal placeholder-charcoal/40 focus:outline-none focus:ring-1 focus:ring-gold focus:border-gold transition-colors sm:text-sm bg-ivory/30 focus:bg-white"
+                                   placeholder="Enter new password"
+                                   data-validate="required strongPassword">
+                            <button type="button" data-toggle-target="new_password"
+                                    class="toggle-pw-btn absolute inset-y-0 right-0 px-3 text-xs font-medium text-forest hover:text-gold transition-colors cursor-pointer">
+                                Show
+                            </button>
+                        </div>
+                        <p class="text-xs text-charcoal-light mt-1.5">
+                            8&ndash;25 characters with uppercase, lowercase, number, and special character (@$!%*?&amp;).
+                        </p>
+                    </div>
+
+                    <div>
+                        <label for="confirm_password" class="block text-sm font-medium text-charcoal mb-1">
+                            Confirm Password
+                        </label>
+                        <div class="relative">
+                            <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="25"
+                                   autocomplete="new-password"
+                                   data-validate="required confirmPassword" data-password-id="new_password"
+                                   class="appearance-none block w-full px-4 py-3 pr-16 border border-charcoal/20 rounded-lg text-charcoal placeholder-charcoal/40 focus:outline-none focus:ring-1 focus:ring-gold focus:border-gold transition-colors sm:text-sm bg-ivory/30 focus:bg-white"
+                                   placeholder="Re-enter new password">
+                            <button type="button" data-toggle-target="confirm_password"
+                                    class="toggle-pw-btn absolute inset-y-0 right-0 px-3 text-xs font-medium text-forest hover:text-gold transition-colors cursor-pointer">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="resetSubmitBtn"
+                            class="w-full py-3 px-4 rounded-full bg-forest text-white text-sm font-bold hover:bg-forest-dark transition-all shadow-md hover:shadow-lg cursor-pointer">
+                        Reset Password
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+
+            <div class="text-center mt-8 pt-6 border-t border-charcoal/10">
+                <a href="<?= baseUrl('auth/login.php') ?>" class="text-sm text-forest hover:text-gold font-medium transition-colors">
+                    &larr; Back to Login
+                </a>
             </div>
 
-            <a href="<?= baseUrl('auth/forgot-password.php') ?>"
-               class="block text-center text-forest font-bold">
-                Request New Reset Link
-            </a>
-
-        <?php else: ?>
-
-            <form method="POST" action="<?= baseUrl('auth/reset-password.php?token=' . urlencode($token)) ?>" class="space-y-5">
-
-                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-
-                <div>
-                    <label class="block text-sm font-medium text-charcoal mb-1">
-                        New Password
-                    </label>
-                    <input type="password" id="new_password" name="new_password" required minlength="8" maxlength="25"
-                           class="w-full px-4 py-3 border border-charcoal/20 rounded-lg focus:border-gold focus:outline-none" data-validate="required strongPassword">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-charcoal mb-1">
-                        Confirm Password
-                    </label>
-                    <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="25" data-validate="required confirmPassword" data-password-id="new_password"
-                           class="w-full px-4 py-3 border border-charcoal/20 rounded-lg focus:border-gold focus:outline-none">
-                </div>
-
-                <button type="submit"
-                        class="w-full py-3 rounded-full bg-forest text-white font-bold hover:bg-forest-dark">
-                    Reset Password
-                </button>
-
-            </form>
-
-        <?php endif; ?>
-
-        <div class="text-center mt-6">
-            <a href="<?= baseUrl('auth/login.php') ?>" class="text-sm text-forest font-medium">
-                Back to Login
-            </a>
         </div>
-
     </div>
 </div>
+
+<script>
+$(document).ready(function () {
+    $('.toggle-pw-btn').on('click', function () {
+        var targetId = $(this).data('toggle-target');
+        var input = $('#' + targetId);
+        if (!input.length) return;
+        var isHidden = input.attr('type') === 'password';
+        input.attr('type', isHidden ? 'text' : 'password');
+        $(this).text(isHidden ? 'Hide' : 'Show');
+    });
+
+    $('#ResetPasswordForm').on('submit', function (e) {
+        var btn = $('#resetSubmitBtn');
+        setTimeout(function () {
+            if (!e.isDefaultPrevented()) {
+                btn.prop('disabled', true).text('Resetting...');
+            }
+        }, 0);
+    });
+});
+</script>
 
 <?php
 $content = ob_get_clean();

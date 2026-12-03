@@ -3,12 +3,6 @@ require_once __DIR__ . "/../../../includes/functions.php";
 require_once __DIR__ . "/../../db_config.php";
 
 if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST" && isset($_POST["login"])) {
-    if (!verifyCsrfToken($_POST["csrf_token"] ?? "")) {
-        $_SESSION["login_error"] = "Invalid security token. Please refresh and try again.";
-        header("Location: " . baseUrl("auth/login.php"));
-        exit();
-    }
-
     $email = trim((string) ($_POST["email"] ?? ""));
     $password = (string) ($_POST["password"] ?? "");
 

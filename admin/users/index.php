@@ -261,11 +261,11 @@ ob_start();
                             </td>
 
                             <td class="px-6 py-4 text-sm text-center font-medium text-charcoal">
-                                0
+                                <?= number_format((int) ($user['total_contributions'] ?? 0)) ?>
                             </td>
 
                             <td class="px-6 py-4 text-sm text-center font-medium text-forest">
-                                0
+                                <?= number_format((int) ($user['karma_points'] ?? 0)) ?>
                             </td>
 
                             <td class="px-6 py-4 text-sm">
@@ -280,6 +280,11 @@ ob_start();
                                     <a href="<?= e(baseUrl('admin/users/view.php?id=' . $user['id'])) ?>"
                                         class="inline-flex items-center px-3 py-1.5 border border-forest text-forest hover:bg-forest hover:text-white text-xs font-medium rounded-md">
                                         View
+                                    </a>
+
+                                    <a href="<?= e(baseUrl('admin/users/view.php?id=' . $user['id'] . '&edit=1')) ?>"
+                                        class="inline-flex items-center px-3 py-1.5 border border-gold text-charcoal hover:bg-gold/15 text-xs font-medium rounded-md">
+                                        Edit
                                     </a>
 
                                     <form method="POST"

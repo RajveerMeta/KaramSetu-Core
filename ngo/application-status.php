@@ -32,15 +32,6 @@ $primaryCauseOptions = [
     'Other'
 ];
 
-$availableServiceAreas = [
-    'Local Community',
-    'District',
-    'State',
-    'National',
-    'Rural Communities',
-    'Urban Communities'
-];
-
 $documentTypeLabels = [
     'registration_certificate' => 'NGO Registration Certificate',
     'pan_card' => 'PAN / Tax Document',
@@ -49,8 +40,6 @@ $documentTypeLabels = [
     'other' => 'PAN / Tax Document'
 ];
 
-$serviceAreaRows = getNgoServiceAreas($ngoId);
-$serviceAreas = array_values(array_unique(array_filter(array_column($serviceAreaRows, 'service_area'))));
 $documents = getNgoDocuments($ngoId);
 
 $docsBySlot = [
@@ -90,20 +79,13 @@ $formValues = [
     'state' => $ngo['state'] ?? '',
     'pincode' => $ngo['pincode'] ?? '',
     'mission' => $ngo['mission'] ?? '',
-    'impact' => $ngo['impact_summary'] ?? '',
-    'service_areas' => $serviceAreas
+    'impact' => $ngo['impact_summary'] ?? ''
 ];
 
 $formErrors = [];
 $showEditForm = ($status === 'rejected' && isset($_GET['edit']) && $_GET['edit'] === '1');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $_SESSION['app_status_error'] = 'Invalid security token. Please refresh the page and try again.';
-        header('Location: ' . baseUrl('ngo/application-status.php'));
-        exit;
-    }
-
     if ($status !== 'rejected' || !isset($_POST['resubmit_application'])) {
         $_SESSION['app_status_error'] = 'Application editing is only available when your application requires changes.';
         header('Location: ' . baseUrl('ngo/application-status.php'));
@@ -129,19 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'state' => trim((string) ($_POST['state'] ?? '')),
         'pincode' => trim((string) ($_POST['pincode'] ?? '')),
         'mission' => trim((string) ($_POST['mission'] ?? '')),
-        'impact' => trim((string) ($_POST['impact'] ?? '')),
-        'service_areas' => []
+        'impact' => trim((string) ($_POST['impact'] ?? ''))
     ];
-
-    $rawServiceAreas = $_POST['service_areas'] ?? [];
-    if (is_array($rawServiceAreas)) {
-        foreach ($rawServiceAreas as $area) {
-            $cleanArea = trim((string) $area);
-            if ($cleanArea !== '' && !in_array($cleanArea, $formValues['service_areas'], true)) {
-                $formValues['service_areas'][] = $cleanArea;
-            }
-        }
-    }
 
     $requiredFieldLabels = [
         'ngo_name' => 'NGO / Organization Name',
@@ -199,17 +170,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($formValues['pincode'] !== '' && !preg_match('/^[0-9]{4,10}$/', $formValues['pincode'])) {
         $formErrors[] = 'Please enter a valid numeric pincode.';
-    }
-
-    if (empty($formValues['service_areas'])) {
-        $formErrors[] = 'Please select at least one service area.';
-    } else {
-        foreach ($formValues['service_areas'] as $selectedArea) {
-            if (mb_strlen($selectedArea, 'UTF-8') > 100) {
-                $formErrors[] = 'Each service area must be 100 characters or fewer.';
-                break;
-            }
-        }
     }
 
     if (!isset($_POST['confirm_info'])) {
@@ -448,30 +408,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 mysqli_stmt_close($updateUserStmt);
 
-                $deleteAreasStmt = mysqli_prepare($con, 'DELETE FROM ngo_service_areas WHERE ngo_id = ?');
-                if (!$deleteAreasStmt) {
-                    throw new Exception('Unable to prepare service area cleanup.');
-                }
-                mysqli_stmt_bind_param($deleteAreasStmt, 'i', $ngoId);
-                if (!mysqli_stmt_execute($deleteAreasStmt)) {
-                    mysqli_stmt_close($deleteAreasStmt);
-                    throw new Exception('Failed to update NGO service areas.');
-                }
-                mysqli_stmt_close($deleteAreasStmt);
-
-                $insertAreaStmt = mysqli_prepare($con, 'INSERT INTO ngo_service_areas (ngo_id, service_area, created_at) VALUES (?, ?, NOW())');
-                if (!$insertAreaStmt) {
-                    throw new Exception('Unable to prepare service area insert.');
-                }
-                foreach ($formValues['service_areas'] as $areaVal) {
-                    mysqli_stmt_bind_param($insertAreaStmt, 'is', $ngoId, $areaVal);
-                    if (!mysqli_stmt_execute($insertAreaStmt)) {
-                        mysqli_stmt_close($insertAreaStmt);
-                        throw new Exception('Failed to save NGO service area.');
-                    }
-                }
-                mysqli_stmt_close($insertAreaStmt);
-
                 foreach ($validatedUploads as $fieldName => $uploadData) {
                     $safeFileName = 'ngo_' . $ngoId . '_' . bin2hex(random_bytes(8)) . '.' . $uploadData['ext'];
                     $destPath = $uploadDir . $safeFileName;
@@ -630,8 +566,6 @@ $flashSuccess = $_SESSION['app_status_success'] ?? '';
 $flashError = $_SESSION['app_status_error'] ?? '';
 unset($_SESSION['app_status_success'], $_SESSION['app_status_error']);
 
-$csrfToken = getCsrfToken();
-
 $applicationIdLabel = 'NGO-' . str_pad((string) $ngoId, 3, '0', STR_PAD_LEFT);
 $applicationDateLabel = !empty($ngo['created_at']) ? date('d F Y', strtotime($ngo['created_at'])) : 'N/A';
 $establishedDateLabel = !empty($ngo['established_date']) ? date('d F Y', strtotime($ngo['established_date'])) : 'Not provided';
@@ -653,13 +587,6 @@ $isSafeWebsiteUrl = ($websiteUrl !== '' && filter_var($websiteUrl, FILTER_VALIDA
 $causeOptionsList = $primaryCauseOptions;
 if ($formValues['primary_cause'] !== '' && !in_array($formValues['primary_cause'], $causeOptionsList, true)) {
     $causeOptionsList[] = $formValues['primary_cause'];
-}
-
-$serviceAreaChoices = $availableServiceAreas;
-foreach ($formValues['service_areas'] as $existingAreaOption) {
-    if (!in_array($existingAreaOption, $serviceAreaChoices, true)) {
-        $serviceAreaChoices[] = $existingAreaOption;
-    }
 }
 
 ob_start();
@@ -907,19 +834,6 @@ ob_start();
                                 <?= !empty($ngo['impact_summary']) ? nl2br(e($ngo['impact_summary'])) : 'Not provided' ?>
                             </p>
                         </div>
-
-                        <div>
-                            <p class="text-xs text-charcoal/60 mb-2">Service Areas</p>
-                            <?php if (!empty($serviceAreas)): ?>
-                                <div class="flex flex-wrap gap-2">
-                                    <?php foreach ($serviceAreas as $areaItem): ?>
-                                        <span class="inline-block bg-ivory border border-gold/30 text-charcoal text-xs px-3 py-1.5 rounded-full"><?= e($areaItem) ?></span>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php else: ?>
-                                <p class="text-sm text-charcoal/60">No service areas listed.</p>
-                            <?php endif; ?>
-                        </div>
                     </div>
                 </div>
 
@@ -1070,7 +984,6 @@ ob_start();
                 <?php endif; ?>
 
                 <form action="<?= baseUrl('ngo/application-status.php?edit=1#update-application') ?>" method="POST" enctype="multipart/form-data" class="p-6 md:p-10 space-y-10 validation-form" novalidate>
-                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
                     <section>
                         <div class="border-b border-charcoal/10 pb-4 mb-6">
@@ -1221,18 +1134,6 @@ ob_start();
                             <div>
                                 <label for="mission" class="block text-sm font-bold text-charcoal mb-2">Mission Statement *</label>
                                 <textarea id="mission" name="mission" rows="3" required data-validate="required" class="w-full px-4 py-3 border border-charcoal/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-gold focus:border-gold bg-ivory/30 focus:bg-white text-charcoal resize-none"><?= e($formValues['mission']) ?></textarea>
-                            </div>
-
-                            <div>
-                                <span class="block text-sm font-bold text-charcoal mb-3">Areas You Serve *</span>
-                                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                    <?php foreach ($serviceAreaChoices as $areaIdx => $areaChoice): ?>
-                                        <label class="flex items-center space-x-3 p-3 border border-charcoal/10 rounded-xl cursor-pointer hover:bg-ivory/50 transition-colors">
-                                            <input type="checkbox" name="service_areas[]" value="<?= e($areaChoice) ?>" <?= in_array($areaChoice, $formValues['service_areas'], true) ? 'checked' : '' ?> <?= $areaIdx === 0 ? 'data-validate="required min-items" data-min-items="1"' : '' ?> class="h-4 w-4 text-forest focus:ring-gold border-charcoal/30 rounded accent-forest">
-                                            <span class="text-sm text-charcoal font-medium"><?= e($areaChoice) ?></span>
-                                        </label>
-                                    <?php endforeach; ?>
-                                </div>
                             </div>
 
                             <div>
