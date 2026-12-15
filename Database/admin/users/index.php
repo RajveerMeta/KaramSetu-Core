@@ -57,6 +57,8 @@ if (isset($_POST['add_user'])) {
         }
     }
 
+    $passwordHash = hashPassword($password);
+
     mysqli_begin_transaction($con);
 
     $insertStmt = mysqli_prepare(
@@ -65,7 +67,7 @@ if (isset($_POST['add_user'])) {
     );
 
     if ($insertStmt) {
-        mysqli_stmt_bind_param($insertStmt, 'ssssss', $name, $email, $phone, $password, $role, $status);
+        mysqli_stmt_bind_param($insertStmt, 'ssssss', $name, $email, $phone, $passwordHash, $role, $status);
         $inserted = mysqli_stmt_execute($insertStmt);
         $newUserId = mysqli_insert_id($con);
         mysqli_stmt_close($insertStmt);

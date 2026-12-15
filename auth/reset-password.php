@@ -69,11 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $tokenError === '') {
             }
 
             $accountId = (int) $eligibleAccount['id'];
+            $passwordHash = hashPassword($password);
             $stmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?");
             if (!$stmt) {
                 throw new Exception('Unable to prepare password update.');
             }
-            mysqli_stmt_bind_param($stmt, 'si', $password, $accountId);
+            mysqli_stmt_bind_param($stmt, 'si', $passwordHash, $accountId);
             $updated = mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
 

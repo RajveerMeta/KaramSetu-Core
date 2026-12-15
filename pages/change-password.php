@@ -48,14 +48,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$dbUser || strtolower(trim($dbUser['status'] ?? '')) !== 'active') {
                 header('Location: ' . baseUrl('auth/logout.php'));
                 exit;
-            } elseif (!hash_equals((string) ($dbUser['password_hash'] ?? ''), $currentPassword)) {
+            } elseif (!verifyUserPassword($currentPassword, (string) ($dbUser['password_hash'] ?? ''), $userId)) {
                 $errorMsg = 'Current password is incorrect.';
             } elseif (hash_equals($currentPassword, $newPassword)) {
                 $errorMsg = 'New password must be different from your current password.';
             } else {
+                $newPasswordHash = hashPassword($newPassword);
                 $updateStmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ? AND role = 'user'");
                 if ($updateStmt) {
-                    mysqli_stmt_bind_param($updateStmt, 'si', $newPassword, $userId);
+                    mysqli_stmt_bind_param($updateStmt, 'si', $newPasswordHash, $userId);
                     $updated = mysqli_stmt_execute($updateStmt);
                     mysqli_stmt_close($updateStmt);
 

@@ -25,7 +25,7 @@ if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST" && isset($_POST["login"])) {
     $row = $result ? mysqli_fetch_assoc($result) : null;
     mysqli_stmt_close($stmt);
 
-    if (!$row || !hash_equals((string) ($row["password_hash"] ?? ""), $password)) {
+    if (!$row || !verifyUserPassword($password, (string) ($row["password_hash"] ?? ""), (int) ($row["id"] ?? 0))) {
         $_SESSION["login_error"] = "Invalid email or password!";
         header("Location: " . baseUrl("auth/login.php"));
         exit();

@@ -30,27 +30,48 @@ if (isset($_POST["register"])) {
         exit();
     }
 
-    $sql = "SELECT id FROM users WHERE email = '$email'";
-    $result = mysqli_query($con, $sql);
+    $dupStmt = mysqli_prepare($con, "SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1");
+    $emailExists = false;
+    if ($dupStmt) {
+        mysqli_stmt_bind_param($dupStmt, "s", $email);
+        mysqli_stmt_execute($dupStmt);
+        $result = mysqli_stmt_get_result($dupStmt);
+        $emailExists = $result && mysqli_num_rows($result) > 0;
+        mysqli_stmt_close($dupStmt);
+    }
 
-    if (mysqli_num_rows($result) > 0) {
+    if ($emailExists) {
         $_SESSION["register_error"] = "Email already registered.";
         header("Location: " . baseUrl('auth/register.php'));
         exit();
     }
 
+    $passwordHash = hashPassword($password);
+
     mysqli_begin_transaction($con);
 
-    $sql = "INSERT INTO users (name, email, phone, password_hash, role, status)
-            VALUES ('$name', '$email', '$phone', '$password', 'user', 'active')";
+    $insStmt = mysqli_prepare($con, "INSERT INTO users (name, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, 'user', 'active')");
+    $inserted = false;
+    $userId = 0;
+    if ($insStmt) {
+        mysqli_stmt_bind_param($insStmt, "ssss", $name, $email, $phone, $passwordHash);
+        $inserted = mysqli_stmt_execute($insStmt);
+        if ($inserted) {
+            $userId = (int) mysqli_insert_id($con);
+        }
+        mysqli_stmt_close($insStmt);
+    }
 
-    if (mysqli_query($con, $sql)) {
+    if ($inserted && $userId > 0) {
+        $profStmt = mysqli_prepare($con, "INSERT INTO user_profiles (user_id) VALUES (?)");
+        $profOk = false;
+        if ($profStmt) {
+            mysqli_stmt_bind_param($profStmt, "i", $userId);
+            $profOk = mysqli_stmt_execute($profStmt);
+            mysqli_stmt_close($profStmt);
+        }
 
-        $userId = mysqli_insert_id($con);
-
-        $sql = "INSERT INTO user_profiles (user_id) VALUES ('$userId')";
-
-        if (mysqli_query($con, $sql)) {
+        if ($profOk) {
             mysqli_commit($con);
 
             notifyAccountRegistered($email, $name);

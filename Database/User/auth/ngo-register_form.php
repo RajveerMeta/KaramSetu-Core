@@ -191,16 +191,25 @@ if (isset($_POST["register_ngo"])) {
         // 1. Insert User account
         $contactPersonEsc = mysqli_real_escape_string($con, $contactPerson);
         $phoneEsc = mysqli_real_escape_string($con, $phone);
-        $passwordEsc = mysqli_real_escape_string($con, $password);
+        $passwordHash = hashPassword($password);
 
-        $userSql = "INSERT INTO users (role, name, email, phone, password_hash, status, created_at, updated_at)
-                    VALUES ('ngo', '$contactPersonEsc', '$emailEsc', '$phoneEsc', '$passwordEsc', 'pending', NOW(), NOW())";
-
-        if (!mysqli_query($con, $userSql)) {
-            throw new Exception("Account registration failed: " . mysqli_error($con));
+        $userStmt = mysqli_prepare(
+            $con,
+            "INSERT INTO users (role, name, email, phone, password_hash, status, created_at, updated_at)
+             VALUES ('ngo', ?, ?, ?, ?, 'pending', NOW(), NOW())"
+        );
+        if (!$userStmt) {
+            throw new Exception("Unable to prepare account registration.");
         }
+        mysqli_stmt_bind_param($userStmt, "ssss", $contactPerson, $email, $phone, $passwordHash);
+        $userInserted = mysqli_stmt_execute($userStmt);
+        $userId = $userInserted ? (int) mysqli_insert_id($con) : 0;
+        $userErr = mysqli_stmt_error($userStmt);
+        mysqli_stmt_close($userStmt);
 
-        $userId = (int) mysqli_insert_id($con);
+        if (!$userInserted || $userId <= 0) {
+            throw new Exception("Account registration failed: " . $userErr);
+        }
 
         // 2. Insert NGO details
         $nameEsc = mysqli_real_escape_string($con, $name);

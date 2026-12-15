@@ -820,3 +820,63 @@ if (!function_exists('validateStrongPasswordInput')) {
     }
 }
 
+if (!function_exists('hashPassword')) {
+    /**
+     * Hash a plaintext password using PHP's standard password_hash (bcrypt/default).
+     */
+    function hashPassword($plainPassword) {
+        return password_hash((string) $plainPassword, PASSWORD_DEFAULT);
+    }
+}
+
+if (!function_exists('verifyUserPassword')) {
+    /**
+     * Verify a plaintext password against a stored password hash.
+     * Supports transparent rehash/upgrade of legacy plaintext rows if encountered.
+     */
+    function verifyUserPassword($plainPassword, $storedHash, $userId = 0) {
+        global $con;
+
+        $plainPassword = (string) $plainPassword;
+        $storedHash = (string) $storedHash;
+        $userId = (int) $userId;
+
+        if ($plainPassword === '' || $storedHash === '') {
+            return false;
+        }
+
+        $info = password_get_info($storedHash);
+        $isHashed = ($info['algo'] ?? null) !== null;
+
+        if ($isHashed) {
+            if (!password_verify($plainPassword, $storedHash)) {
+                return false;
+            }
+            $needsUpgrade = password_needs_rehash($storedHash, PASSWORD_DEFAULT);
+        } else {
+            if (!hash_equals($storedHash, $plainPassword)) {
+                return false;
+            }
+            $needsUpgrade = true;
+        }
+
+        if ($needsUpgrade && $userId > 0) {
+            if (!isset($con) || !$con) {
+                @require_once __DIR__ . '/../Database/db_config.php';
+            }
+            if (isset($con) && $con) {
+                $newHash = hashPassword($plainPassword);
+                $upStmt = mysqli_prepare($con, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?");
+                if ($upStmt) {
+                    mysqli_stmt_bind_param($upStmt, "si", $newHash, $userId);
+                    mysqli_stmt_execute($upStmt);
+                    mysqli_stmt_close($upStmt);
+                }
+            }
+        }
+
+        return true;
+    }
+}
+
+

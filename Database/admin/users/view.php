@@ -146,6 +146,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['update_user']
 
     try {
         if ($newPassword !== '') {
+            $newPasswordHash = hashPassword($newPassword);
             $uStmt = mysqli_prepare(
                 $con,
                 "UPDATE users SET name = ?, email = ?, phone = ?, status = ?, password_hash = ?, updated_at = NOW() WHERE id = ? AND role = 'user'"
@@ -153,7 +154,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['update_user']
             if (!$uStmt) {
                 throw new Exception('Unable to prepare user update.');
             }
-            mysqli_stmt_bind_param($uStmt, 'sssssi', $editName, $editEmail, $phoneParam, $editStatus, $newPassword, $userId);
+            mysqli_stmt_bind_param($uStmt, 'sssssi', $editName, $editEmail, $phoneParam, $editStatus, $newPasswordHash, $userId);
         } else {
             $uStmt = mysqli_prepare(
                 $con,
