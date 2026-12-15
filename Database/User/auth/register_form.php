@@ -2,6 +2,7 @@
 <?php
 require_once __DIR__ . "/../../../includes/functions.php";
 require_once __DIR__ . "/../../db_config.php";
+require_once __DIR__ . "/../../../includes/notifications.php";
 
 if (isset($_POST["register"])) {
 
@@ -51,6 +52,8 @@ if (isset($_POST["register"])) {
 
         if (mysqli_query($con, $sql)) {
             mysqli_commit($con);
+
+            notifyAccountRegistered($email, $name);
 
             $_SESSION["register_success"] = "Account created successfully! Please login.";
 

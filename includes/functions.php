@@ -214,13 +214,20 @@ if (!function_exists('requireNgo')) {
 }
 
 if (!function_exists('calculateMoneyKarmaPoints')) {
+    /**
+     * Calculate Karma points for a monetary contribution:
+     * 1 point per complete ₹10 donated, capped at 250 points per contribution.
+     */
     function calculateMoneyKarmaPoints($amount) {
-        $amount = (float)$amount;
-        if ($amount < 10) {
+        if (!is_numeric($amount)) {
             return 0;
         }
-        $blocks = (int)floor($amount / 10.0);
-        return $blocks * 10;
+        $amount = (float)$amount;
+        if (!is_finite($amount) || $amount < 10) {
+            return 0;
+        }
+        $points = (int)floor($amount / 10.0);
+        return min(250, max(0, $points));
     }
 }
 
@@ -573,6 +580,10 @@ if (!function_exists('handleNgoDonationAction')) {
                 }
             }
             mysqli_commit($con);
+            @require_once __DIR__ . '/notifications.php';
+            if (function_exists('notifyContributionStatusUpdated')) {
+                notifyContributionStatusUpdated($con, $contribId, 'Received', $awarded);
+            }
             return ['msg' => ucfirst($cType) . " contribution marked as received!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : ""), 'type' => 'success'];
         }
 
@@ -594,6 +605,10 @@ if (!function_exists('handleNgoDonationAction')) {
                 }
             }
             mysqli_commit($con);
+            @require_once __DIR__ . '/notifications.php';
+            if (function_exists('notifyContributionStatusUpdated')) {
+                notifyContributionStatusUpdated($con, $contribId, 'Completed', $awarded);
+            }
             return ['msg' => ucfirst($cType) . " contribution marked as completed!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : ""), 'type' => 'success'];
         }
 
@@ -612,6 +627,10 @@ if (!function_exists('handleNgoDonationAction')) {
                 $reversed = true;
             }
             mysqli_commit($con);
+            @require_once __DIR__ . '/notifications.php';
+            if (function_exists('notifyContributionStatusUpdated')) {
+                notifyContributionStatusUpdated($con, $contribId, 'Cancelled', $reversed ? -(int)($cRow['karma_points_awarded'] ?? 0) : 0);
+            }
             return ['msg' => "Contribution has been cancelled." . ($reversed ? " Awarded Karma points have been reversed." : ""), 'type' => 'success'];
         }
 

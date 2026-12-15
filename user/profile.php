@@ -51,7 +51,34 @@ $formCity = $existingProfile['city'] ?? '';
 $formState = $existingProfile['state'] ?? '';
 
 // 3. Handle Form Submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_preferences'])) {
+    $prefEmail = isset($_POST['email_notifications']) ? 1 : 0;
+    $prefDonation = isset($_POST['donation_updates']) ? 1 : 0;
+    $prefEvent = isset($_POST['event_notifications']) ? 1 : 0;
+    $prefNgo = isset($_POST['ngo_activity_updates']) ? 1 : 0;
+
+    $prefStmt = mysqli_prepare(
+        $con,
+        "UPDATE user_profiles
+         SET email_notifications = ?,
+             donation_updates = ?,
+             event_notifications = ?,
+             ngo_activity_updates = ?,
+             updated_at = NOW()
+         WHERE user_id = ?"
+    );
+    if ($prefStmt) {
+        mysqli_stmt_bind_param($prefStmt, "iiiii", $prefEmail, $prefDonation, $prefEvent, $prefNgo, $userId);
+        if (mysqli_stmt_execute($prefStmt)) {
+            mysqli_stmt_close($prefStmt);
+            $_SESSION['profile_success'] = 'Notification preferences updated successfully!';
+            header('Location: ' . baseUrl('user/profile.php'));
+            exit;
+        }
+        mysqli_stmt_close($prefStmt);
+    }
+    $errorMsg = 'Failed to save notification preferences. Please try again.';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isEditMode = true;
 
     $submittedName = trim($_POST['name'] ?? '');
@@ -468,7 +495,16 @@ ob_start();
 
                         </div>
 
-                    </div>
+                        <div class="mt-4 pt-4 border-t border-charcoal/10 flex justify-end">
+                            <button
+                                type="submit"
+                                class="rounded-full bg-forest px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-forest-dark"
+                            >
+                                Save Preferences
+                            </button>
+                        </div>
+
+                    </form>
 
                 </section>
 
@@ -527,7 +563,16 @@ ob_start();
 
                         </div>
 
-                    </div>
+                        <div class="mt-4 pt-4 border-t border-charcoal/10 flex justify-end">
+                            <button
+                                type="submit"
+                                class="rounded-full bg-forest px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-forest-dark"
+                            >
+                                Save Preferences
+                            </button>
+                        </div>
+
+                    </form>
 
                 </section>
 
@@ -818,8 +863,8 @@ ob_start();
 
 
                 <?php
-                // Set to true to make Account Preferences visible again in the future
-                $showAccountPreferences = false;
+                // Account Preferences (Email Notifications)
+                $showAccountPreferences = true;
                 if ($showAccountPreferences):
                 ?>
                 <!--
@@ -839,7 +884,8 @@ ob_start();
                     </h3>
 
 
-                    <div class="mt-6">
+                    <form method="POST" action="" class="mt-6">
+                        <input type="hidden" name="save_preferences" value="1">
 
 
                         <!-- Email Notifications -->
@@ -871,6 +917,8 @@ ob_start();
 
                                 <input
                                     type="checkbox"
+                                    name="email_notifications"
+                                    value="1"
                                     class="peer sr-only"
                                     <?= e($preferences->email_notifications ? 'checked' : '') ?>
                                 >
@@ -926,6 +974,8 @@ ob_start();
 
                                 <input
                                     type="checkbox"
+                                    name="donation_updates"
+                                    value="1"
                                     class="peer sr-only"
                                     <?= e($preferences->donation_updates ? 'checked' : '') ?>
                                 >
@@ -981,6 +1031,8 @@ ob_start();
 
                                 <input
                                     type="checkbox"
+                                    name="event_notifications"
+                                    value="1"
                                     class="peer sr-only"
                                     <?= e($preferences->event_notifications ? 'checked' : '') ?>
                                 >
@@ -1033,6 +1085,8 @@ ob_start();
 
                                 <input
                                     type="checkbox"
+                                    name="ngo_activity_updates"
+                                    value="1"
                                     class="peer sr-only"
                                     <?= e($preferences->ngo_activity_updates ? 'checked' : '') ?>
                                 >
@@ -1057,7 +1111,16 @@ ob_start();
 
                         </div>
 
-                    </div>
+                        <div class="mt-4 pt-4 border-t border-charcoal/10 flex justify-end">
+                            <button
+                                type="submit"
+                                class="rounded-full bg-forest px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-forest-dark"
+                            >
+                                Save Preferences
+                            </button>
+                        </div>
+
+                    </form>
 
                 </section>
                 <?php endif; ?>

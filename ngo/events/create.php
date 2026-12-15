@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../includes/functions.php';
 requireNgo();
 require_once __DIR__ . '/../../Database/db_config.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -27,147 +28,159 @@ $event_image = '';
 if (isset($_POST["create_event"])) {
 
     // Get form values
-    $title = $_POST["title"];
-    $category = $_POST["category"];
-    $location = $_POST["location"];
-    $event_date = $_POST["event_date"];
-    $start_time = $_POST["start_time"];
-    $end_time = $_POST["end_time"];
-    $max_participants = $_POST["max_participants"];
-    $short_desc = $_POST["short_desc"];
-    $long_desc = $_POST["long_desc"];
-    $entry_fee = $_POST["entry_fee"];
-    // Handle Event Image
+    $title = trim((string)($_POST["title"] ?? ''));
+    $category = trim((string)($_POST["category"] ?? ''));
+    $location = trim((string)($_POST["location"] ?? ''));
+    $event_date = trim((string)($_POST["event_date"] ?? ''));
+    $start_time = trim((string)($_POST["start_time"] ?? ''));
+    $end_time = trim((string)($_POST["end_time"] ?? ''));
+    $max_participants = trim((string)($_POST["max_participants"] ?? ''));
+    $short_desc = trim((string)($_POST["short_desc"] ?? ''));
+    $long_desc = trim((string)($_POST["long_desc"] ?? ''));
+    $entry_fee = trim((string)($_POST["entry_fee"] ?? '0'));
 
-if (isset($_FILES['event_image']) && $_FILES['event_image']['name'] != '') {
-
-    $imageName = $_FILES['event_image']['name'];
-    $imageTmp = $_FILES['event_image']['tmp_name'];
-    $imageSize = $_FILES['event_image']['size'];
-
-    $imageExtension = strtolower(pathinfo($imageName, PATHINFO_EXTENSION));
-
-    $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
-
-    if (in_array($imageExtension, $allowedExtensions)) {
-
-        if ($imageSize <= 2 * 1024 * 1024) {
-
-            $newImageName = 'event_' . time() . '.' . $imageExtension;
-
-            $uploadPath = __DIR__ . '/../../uploads/events/' . $newImageName;
-
-            if (move_uploaded_file($imageTmp, $uploadPath)) {
-                $event_image = 'uploads/events/' . $newImageName;
-            } else {
-                $errorMsg = "Image upload failed!";
-            }
-
-        } else {
-            $errorMsg = "Image size must be less than 2MB!";
-        }
-
-    } else {
-        $errorMsg = "Only JPG, JPEG, PNG and WEBP images are allowed!";
-    }
-}
-
-    if (trim((string)$title) === '' || trim((string)$category) === '' || trim((string)$location) === '' || trim((string)$event_date) === '' || trim((string)$short_desc) === '') {
+    if (!isset($_SESSION['user_id'])) {
+        $errorMsg = "Please login to create an event!";
+    } elseif ($title === '' || $category === '' || $location === '' || $event_date === '' || $short_desc === '') {
         $errorMsg = "Please fill in all required fields!";
     } elseif ($event_date < date('Y-m-d')) {
         $errorMsg = "Event date cannot be in the past!";
     }
 
-    if ($errorMsg === '' && isset($_SESSION['user_id'])) {
+    if ($errorMsg === '') {
 
-        $user_id = $_SESSION['user_id'];
+        $user_id = (int) $_SESSION['user_id'];
 
         // Get NGO ID
-        $ngoQuery = "SELECT id FROM ngos WHERE user_id = $user_id";
-        $ngoResult = mysqli_query($con, $ngoQuery);
+        $ngoStmt = mysqli_prepare($con, "SELECT id FROM ngos WHERE user_id = ? LIMIT 1");
+        $ngoData = null;
+        if ($ngoStmt) {
+            mysqli_stmt_bind_param($ngoStmt, "i", $user_id);
+            mysqli_stmt_execute($ngoStmt);
+            $ngoResult = mysqli_stmt_get_result($ngoStmt);
+            if ($ngoResult && mysqli_num_rows($ngoResult) > 0) {
+                $ngoData = mysqli_fetch_assoc($ngoResult);
+            }
+            mysqli_stmt_close($ngoStmt);
+        }
 
-        if ($ngoResult && mysqli_num_rows($ngoResult) > 0) {
+        if ($ngoData) {
 
-            $ngoData = mysqli_fetch_assoc($ngoResult);
-            $ngo_id = $ngoData['id'];
+            $ngo_id = (int) $ngoData['id'];
+            $uploadedPathOnDisk = '';
 
-            // Handle empty values
-            if ($start_time == '') {
-                $start_time = NULL;
+            // Handle Event Image only after validation passes
+            if (isset($_FILES['event_image']) && $_FILES['event_image']['name'] != '') {
+                $imageName = $_FILES['event_image']['name'];
+                $imageTmp = $_FILES['event_image']['tmp_name'];
+                $imageSize = (int) $_FILES['event_image']['size'];
+                $imageError = (int) ($_FILES['event_image']['error'] ?? UPLOAD_ERR_NO_FILE);
+
+                $imageExtension = strtolower(pathinfo($imageName, PATHINFO_EXTENSION));
+                $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+
+                if ($imageError !== UPLOAD_ERR_OK) {
+                    $errorMsg = "Image upload failed!";
+                } elseif (!in_array($imageExtension, $allowedExtensions, true)) {
+                    $errorMsg = "Only JPG, JPEG, PNG and WEBP images are allowed!";
+                } elseif ($imageSize > 2 * 1024 * 1024) {
+                    $errorMsg = "Image size must be less than 2MB!";
+                } else {
+                    $uploadDir = __DIR__ . '/../../uploads/events/';
+                    if (!is_dir($uploadDir)) {
+                        mkdir($uploadDir, 0755, true);
+                    }
+                    $newImageName = 'event_' . time() . '.' . $imageExtension;
+                    $uploadPath = $uploadDir . $newImageName;
+
+                    if (move_uploaded_file($imageTmp, $uploadPath)) {
+                        $event_image = 'uploads/events/' . $newImageName;
+                        $uploadedPathOnDisk = $uploadPath;
+                    } else {
+                        $errorMsg = "Image upload failed!";
+                    }
+                }
             }
 
-            if ($end_time == '') {
-                $end_time = NULL;
-            }
+            if ($errorMsg === '') {
+                // Handle empty values
+                $startTimeParam = ($start_time === '') ? null : $start_time;
+                $endTimeParam = ($end_time === '') ? null : $end_time;
+                $maxParticipantsParam = ($max_participants === '') ? null : (int) $max_participants;
+                $longDescParam = ($long_desc === '') ? null : $long_desc;
+                $entryFeeParam = ($entry_fee === '') ? 0.0 : (float) $entry_fee;
 
-            if ($max_participants == '') {
-                $max_participants = NULL;
-            }
+                // Insert event safely with prepared statement
+                $stmt = mysqli_prepare($con, "INSERT INTO events
+                        (
+                            ngo_id,
+                            title,
+                            category,
+                            location,
+                            event_date,
+                            start_time,
+                            end_time,
+                            entry_fee,
+                            max_participants,
+                            status,
+                            short_description,
+                            detailed_description,
+                            event_image
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?, ?, ?)");
 
-            if ($long_desc == '') {
-                $long_desc = NULL;
-            }
+                $inserted = false;
+                $newEventId = 0;
+                if ($stmt) {
+                    mysqli_stmt_bind_param(
+                        $stmt,
+                        "issssssdisss",
+                        $ngo_id,
+                        $title,
+                        $category,
+                        $location,
+                        $event_date,
+                        $startTimeParam,
+                        $endTimeParam,
+                        $entryFeeParam,
+                        $maxParticipantsParam,
+                        $short_desc,
+                        $longDescParam,
+                        $event_image
+                    );
+                    $inserted = mysqli_stmt_execute($stmt);
+                    if ($inserted) {
+                        $newEventId = (int) mysqli_insert_id($con);
+                    }
+                    mysqli_stmt_close($stmt);
+                }
 
-            if ($entry_fee == '') {
-                $entry_fee = 0;
-            }
-
-            // Insert event
-            $sql = "INSERT INTO events
-                    (
-                        ngo_id,
-                        title,
-                        category,
-                        location,
-                        event_date,
-                        start_time,
-                        end_time,
-                        entry_fee,
-                        max_participants,
-                        status,
-                        short_description,
-                        detailed_description,
-                        event_image
-                    )
-                    VALUES
-                    (
-                        '$ngo_id',
-                        '$title',
-                        '$category',
-                        '$location',
-                        '$event_date',
-                        " . ($start_time === NULL ? "NULL" : "'$start_time'") . ",
-                        " . ($end_time === NULL ? "NULL" : "'$end_time'") . ",
-                        '$entry_fee',
-                        " . ($max_participants === NULL ? "NULL" : "'$max_participants'") . ",
-                        'upcoming',
-                        '$short_desc',
-                        " . ($long_desc === NULL ? "NULL" : "'$long_desc'") . ",
-                        '$event_image'  
-                    )";
-
-            if (mysqli_query($con, $sql)) {
-                $successMsg = "Event created successfully!";
-                $title = '';
-                $category = '';
-                $location = '';
-                $event_date = '';
-                $start_time = '';
-                $end_time = '';
-                $max_participants = '';
-                $short_desc = '';
-                $long_desc = '';
-                $entry_fee = '';
-            } else {
-                $errorMsg = "Event creation failed!";
+                if ($inserted && $newEventId > 0) {
+                    notifyEventCreated($con, $newEventId);
+                    $successMsg = "Event created successfully!";
+                    $title = '';
+                    $category = '';
+                    $location = '';
+                    $event_date = '';
+                    $start_time = '';
+                    $end_time = '';
+                    $max_participants = '';
+                    $short_desc = '';
+                    $long_desc = '';
+                    $entry_fee = '';
+                    $event_image = '';
+                } else {
+                    if ($uploadedPathOnDisk !== '' && file_exists($uploadedPathOnDisk)) {
+                        @unlink($uploadedPathOnDisk);
+                    }
+                    $errorMsg = "Event creation failed!";
+                }
             }
 
         } else {
             $errorMsg = "NGO details not found!";
         }
 
-    } else {
-        $errorMsg = "Please login to create an event!";
     }
 }
 

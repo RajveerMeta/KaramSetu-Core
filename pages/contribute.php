@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../Database/db_config.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 requireUser();
 /* 1. GET CAUSE AND NGO IDs */
@@ -99,12 +100,15 @@ if ($cause_id > 0) {
     }
 }
 
-// Fallback: if no accepted types recorded in database, accept all four types
+$supported_contrib_types = ['money', 'food', 'clothes', 'items'];
+$accepted_types = array_values(array_intersect($accepted_types, $supported_contrib_types));
+
+// Fallback: if no supported accepted types recorded in database, accept all four types
 if (empty($accepted_types)) {
-    $accepted_types = ['money', 'food', 'clothes', 'items'];
+    $accepted_types = $supported_contrib_types;
 }
 
-$default_type = in_array('money', $accepted_types) ? 'money' : $accepted_types[0];
+$default_type = in_array('money', $accepted_types, true) ? 'money' : $accepted_types[0];
 
 /* 4. PRE-FILL LOGGED-IN USER INFORMATION */
 $logged_in_user_id = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
@@ -211,25 +215,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['contribution_
             } else {
                 $payment_status = 'not_applicable';
             }
-            $fulfillment_status = 'pending';
-            $monetary_amount_sql = ($type === 'money') ? $amount : "NULL";
-
-            // Clean single quotes for SQL safety without using forbidden functions
-            $safe_donor_name = str_replace("'", "''", $donor_name);
-            $safe_donor_email = str_replace("'", "''", $donor_email);
-            $safe_donor_phone = str_replace("'", "''", $donor_phone);
-            $safe_message = str_replace("'", "''", $message);
-            $safe_sub_type = str_replace("'", "''", $sub_type);
-            $safe_item_name = str_replace("'", "''", $item_name);
-            $safe_unit = str_replace("'", "''", $unit);
-            $safe_condition_state = str_replace("'", "''", $condition_state);
-            $safe_delivery_method = str_replace("'", "''", $delivery_method);
-            $safe_intended_for = str_replace("'", "''", $intended_for);
-            $safe_description = str_replace("'", "''", $description);
+            $fulfillment_status = ($type === 'money' && $payment_status === 'completed') ? 'completed' : 'pending';
+            $user_id_param = ($logged_in_user_id > 0) ? $logged_in_user_id : null;
+            $ngo_id_param = (int) $ngo['id'];
+            $monetary_amount_param = ($type === 'money') ? (float) $amount : null;
 
             mysqli_begin_transaction($con);
 
-            $insert_contrib_sql = "
+            $contrib_stmt = mysqli_prepare($con, "
                 INSERT INTO contributions (
                     contribution_reference,
                     user_id,
@@ -246,31 +239,41 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['contribution_
                     message,
                     created_at,
                     updated_at
-                ) VALUES (
-                    '$reference',
-                    $user_id_sql,
-                    " . $ngo['id'] . ",
-                    $cause_id,
-                    '$type',
-                    '$safe_donor_name',
-                    '$safe_donor_email',
-                    '$safe_donor_phone',
-                    $anonymous,
-                    $monetary_amount_sql,
-                    '$payment_status',
-                    '$fulfillment_status',
-                    '$safe_message',
-                    NOW(),
-                    NOW()
-                )
-            ";
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            ");
 
-            if (mysqli_query($con, $insert_contrib_sql)) {
-                $contribution_id = mysqli_insert_id($con);
+            $contrib_inserted = false;
+            $contribution_id = 0;
+            if ($contrib_stmt) {
+                mysqli_stmt_bind_param(
+                    $contrib_stmt,
+                    "siiissssidsss",
+                    $reference,
+                    $user_id_param,
+                    $ngo_id_param,
+                    $cause_id,
+                    $type,
+                    $donor_name,
+                    $donor_email,
+                    $donor_phone,
+                    $anonymous,
+                    $monetary_amount_param,
+                    $payment_status,
+                    $fulfillment_status,
+                    $message
+                );
+                $contrib_inserted = mysqli_stmt_execute($contrib_stmt);
+                if ($contrib_inserted) {
+                    $contribution_id = (int) mysqli_insert_id($con);
+                }
+                mysqli_stmt_close($contrib_stmt);
+            }
+
+            if ($contrib_inserted && $contribution_id > 0) {
                 $items_success = true;
 
                 if ($type !== 'money') {
-                    $insert_item_sql = "
+                    $item_stmt = mysqli_prepare($con, "
                         INSERT INTO contribution_items (
                             contribution_id,
                             category,
@@ -283,27 +286,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['contribution_
                             intended_for,
                             description,
                             created_at
-                        ) VALUES (
-                            $contribution_id,
-                            '$type',
-                            '$safe_sub_type',
-                            '$safe_item_name',
-                            $quantity,
-                            '$safe_unit',
-                            '$safe_condition_state',
-                            '$safe_delivery_method',
-                            '$safe_intended_for',
-                            '$safe_description',
-                            NOW()
-                        )
-                    ";
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    ");
 
-                    if (!mysqli_query($con, $insert_item_sql)) {
+                    if ($item_stmt) {
+                        mysqli_stmt_bind_param(
+                            $item_stmt,
+                            "isssisssss",
+                            $contribution_id,
+                            $type,
+                            $sub_type,
+                            $item_name,
+                            $quantity,
+                            $unit,
+                            $condition_state,
+                            $delivery_method,
+                            $intended_for,
+                            $description
+                        );
+                        $items_success = mysqli_stmt_execute($item_stmt);
+                        mysqli_stmt_close($item_stmt);
+                    } else {
                         $items_success = false;
                     }
                 }
 
                 if ($items_success) {
+                    $awardedPoints = 0;
                     if ($type === 'money' && $payment_status === 'completed' && $logged_in_user_id > 0) {
                         $awardedPoints = calculateMoneyKarmaPoints($amount);
                         if ($awardedPoints > 0) {
@@ -312,6 +321,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['contribution_
                         }
                     }
                     mysqli_commit($con);
+                    notifyContributionReceipt($con, $contribution_id, $awardedPoints);
                     header("Location: " . baseUrl('?page=contribute&id=' . $cause_id . '&success=1&ref=' . $reference));
                     exit;
                 } else {
@@ -334,7 +344,9 @@ if ($cause_id > 0) {
         SELECT COALESCE(SUM(monetary_amount), 0) AS total_raised
         FROM contributions
         WHERE cause_id = $cause_id
-        AND payment_status IN ('completed', 'pending')
+        AND contribution_type = 'money'
+        AND payment_status = 'completed'
+        AND fulfillment_status != 'cancelled'
     ";
 
     $raised_result = mysqli_query($con, $sql);
@@ -604,6 +616,7 @@ if (!empty($cause['cause_image'])) {
                             
                             <form id="contributionForm" method="POST" class="validation-form" novalidate>
                                 <input type="hidden" name="contribution_type" id="contributionType" value="<?= $default_type ?>">
+                                <input type="hidden" name="simulate_payment" value="1">
                                 
                                 <!-- MONEY FIELDS -->
                                 <div class="contrib-section contrib-money">

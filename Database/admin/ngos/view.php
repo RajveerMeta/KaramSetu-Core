@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../../includes/functions.php';
 requireAdmin();
 require_once __DIR__ . '/../../db_config.php';
+require_once __DIR__ . '/../../../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -150,6 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             mysqli_commit($con);
+            notifyNgoVerificationDecision($con, $ngoId, $action === 'approve' ? 'approved' : 'rejected', $reason);
             $_SESSION['ngo_message_type'] = 'success';
         } catch (Throwable $e) {
             mysqli_rollback($con);

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/functions.php';
 requireNgo();
 require_once __DIR__ . '/../../Database/db_config.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -92,13 +93,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['complete_volu
         $upStmt = mysqli_prepare($con, "UPDATE volunteer_activities SET status = 'completed', hours_completed = ?, karma_points_awarded = ?, updated_at = NOW() WHERE id = ?");
         mysqli_stmt_bind_param($upStmt, "dii", $hoursInput, $karmaPoints, $volId);
         $upOk = mysqli_stmt_execute($upStmt);
+        mysqli_stmt_close($upStmt);
 
         // 2. Award Karma points via shared helper
-        $desc = "Karma points for volunteering: " . $volData['title'];
-        awardKarmaPoints($con, $volUserId, $karmaPoints, 'volunteering', $volId, $desc);
+        if ($upOk) {
+            $desc = "Karma points for volunteering: " . $volData['title'];
+            awardKarmaPoints($volUserId, $karmaPoints, 'volunteering', $volId, $desc);
+        }
 
         if ($upOk) {
             mysqli_commit($con);
+            notifyVolunteerStatusUpdated($con, $volId, 'completed', $hoursInput, $karmaPoints);
             $_SESSION['vol_action_message'] = "Volunteer activity marked as completed! $karmaPoints Karma points awarded to " . $volData['volunteer_name'] . ".";
             $_SESSION['vol_action_type'] = 'success';
         } else {
@@ -135,13 +140,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cancel_volunt
         $upStmt = mysqli_prepare($con, "UPDATE volunteer_activities SET status = 'cancelled', updated_at = NOW() WHERE id = ?");
         mysqli_stmt_bind_param($upStmt, "i", $volId);
         $upOk = mysqli_stmt_execute($upStmt);
+        mysqli_stmt_close($upStmt);
 
         if ($upOk && $wasCompleted && (int)$volData['karma_points_awarded'] > 0) {
-            reverseKarmaPoints($con, $volUserId, 'volunteering', $volId, "Reversed Karma for cancelled volunteering: " . $volData['title']);
+            reverseKarmaPoints($volUserId, 'volunteering', $volId, "Reversed Karma for cancelled volunteering: " . $volData['title']);
         }
 
         if ($upOk) {
             mysqli_commit($con);
+            $revDelta = ($wasCompleted && (int)$volData['karma_points_awarded'] > 0) ? -(int)$volData['karma_points_awarded'] : 0;
+            notifyVolunteerStatusUpdated($con, $volId, 'cancelled', 0, $revDelta);
             $_SESSION['vol_action_message'] = "Volunteer activity cancelled" . ($wasCompleted ? " and Karma points reversed." : ".");
             $_SESSION['vol_action_type'] = 'success';
         } else {

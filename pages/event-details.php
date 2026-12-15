@@ -1,6 +1,7 @@
 
 <?php
 require_once __DIR__ . '/../Database/db_config.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -175,6 +176,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['book_tickets'
 
                                 if (mysqli_commit($con)) {
 
+                                    notifyTicketBooked($con, $bookingReference);
+
                                     $_SESSION['booking_message'] =
                                         "Your booking is confirmed! Booking Reference: $bookingReference. This is a demo booking; no payment was collected.";
 
@@ -279,6 +282,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['volunteer_reg
                 mysqli_stmt_bind_param($insStmt, "iiissssss", $userId, $ngoId, $id, $eventTitle, $role, $eventDateStr, $startTime, $endTime, $location);
 
                 if (mysqli_stmt_execute($insStmt)) {
+                    notifyVolunteerRegistered($con, $userId, $id);
                     $_SESSION['volunteer_message'] = "You have successfully registered as a volunteer for this event!";
                     $_SESSION['volunteer_message_type'] = 'success';
                 } else {

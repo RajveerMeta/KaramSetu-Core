@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . "/../../../includes/functions.php";
 require_once __DIR__ . "/../../db_config.php";
+require_once __DIR__ . "/../../../includes/notifications.php";
 
 if (isset($_POST["register_ngo"])) {
 
@@ -52,21 +53,6 @@ if (isset($_POST["register_ngo"])) {
 
     if ($password !== $confirmPassword) {
         failNgoRegister("Passwords do not match.");
-    }
-
-    // Check if email exists in users table and status is active
-    $userCheckStmt = mysqli_prepare($con, "SELECT id, status FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1");
-    if (!$userCheckStmt) {
-        failNgoRegister("Unable to verify email right now. Please try again.");
-    }
-    mysqli_stmt_bind_param($userCheckStmt, "s", $email);
-    mysqli_stmt_execute($userCheckStmt);
-    $userCheckRes = mysqli_stmt_get_result($userCheckStmt);
-    $existingUser = $userCheckRes ? mysqli_fetch_assoc($userCheckRes) : null;
-    mysqli_stmt_close($userCheckStmt);
-
-    if (!$existingUser || strtolower(trim((string) ($existingUser["status"] ?? ""))) !== "active") {
-        failNgoRegister("This email is not registered as an active user. Please register and verify your email first.");
     }
 
     if (!isset($_POST["confirm_info"]) || !isset($_POST["agree_guidelines"])) {
@@ -176,7 +162,7 @@ if (isset($_POST["register_ngo"])) {
 
     // Check if email already registered in users table
     $emailEsc = mysqli_real_escape_string($con, $email);
-    $userCheckSql = "SELECT id FROM users WHERE email = '$emailEsc' LIMIT 1";
+    $userCheckSql = "SELECT id FROM users WHERE LOWER(email) = LOWER('$emailEsc') LIMIT 1";
     $userCheckRes = mysqli_query($con, $userCheckSql);
     if ($userCheckRes && mysqli_num_rows($userCheckRes) > 0) {
         failNgoRegister("Email is already registered.");
@@ -287,6 +273,8 @@ if (isset($_POST["register_ngo"])) {
 
         // Commit transaction if all steps succeeded
         mysqli_commit($con);
+
+        notifyNgoApplicationSubmitted($email, $name, $contactPerson);
 
         $_SESSION["register_success"] = "NGO application submitted successfully. Please login to check your application status.";
         header("Location: " . baseUrl("auth/login.php"));

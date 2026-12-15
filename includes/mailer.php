@@ -37,22 +37,13 @@ function readMailerEnv($envPath = null)
     return $config;
 }
 
-function sendEmail($to, $subject, $body, $file = null)
+function createConfiguredMailer($cfg)
 {
     global $last_mail_error;
-    $last_mail_error = '';
-
-    $cfg = readMailerEnv();
 
     if (isset($cfg['SMTP_ENABLED']) && in_array(strtolower($cfg['SMTP_ENABLED']), ['false', '0', 'no'], true)) {
         $last_mail_error = 'SMTP email sending is disabled.';
-        return false;
-    }
-
-    $to = trim((string) $to);
-    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        $last_mail_error = 'Invalid recipient email address.';
-        return false;
+        return null;
     }
 
     $host = trim((string) ($cfg['SMTP_HOST'] ?? ''));
@@ -67,39 +58,44 @@ function sendEmail($to, $subject, $body, $file = null)
     if ($host === '' || $port <= 0 || $username === '' || $password === '' || $fromEmail === '') {
         $last_mail_error = 'SMTP configuration is incomplete.';
         error_log('KarmaSetu Mailer error: ' . $last_mail_error);
-        return false;
+        return null;
     }
 
     if (!filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
         $last_mail_error = 'Invalid SMTP sender email configuration.';
         error_log('KarmaSetu Mailer error: ' . $last_mail_error);
-        return false;
+        return null;
     }
 
     $mail = new PHPMailer(true);
+    $mail->isSMTP();
+    $mail->SMTPDebug = SMTP::DEBUG_OFF;
+    $mail->Host = $host;
+    $mail->SMTPAuth = true;
+    $mail->Username = $username;
+    $mail->Password = $password;
+    $mail->Port = $port;
+    $mail->Timeout = $timeout > 0 ? $timeout : 10;
+    $mail->CharSet = PHPMailer::CHARSET_UTF8;
+
+    if ($secure === 'ssl' || $secure === 'smtps') {
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+    } else {
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+    }
+
+    $senderName = $fromName !== '' ? $fromName : 'KarmaSetu';
+    $mail->setFrom($fromEmail, $senderName);
+    $mail->addReplyTo($fromEmail, $senderName);
+
+    return [$mail, $fromEmail, $senderName, $password];
+}
+
+function dispatchMailerMessage($mail, $password, $subject, $body, $file = null)
+{
+    global $last_mail_error;
 
     try {
-        $mail->isSMTP();
-        $mail->SMTPDebug = SMTP::DEBUG_OFF;
-        $mail->Host = $host;
-        $mail->SMTPAuth = true;
-        $mail->Username = $username;
-        $mail->Password = $password;
-        $mail->Port = $port;
-        $mail->Timeout = $timeout > 0 ? $timeout : 10;
-        $mail->CharSet = PHPMailer::CHARSET_UTF8;
-
-        if ($secure === 'ssl' || $secure === 'smtps') {
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
-        } else {
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        }
-
-        $senderName = $fromName !== '' ? $fromName : 'KarmaSetu';
-        $mail->setFrom($fromEmail, $senderName);
-        $mail->addReplyTo($fromEmail, $senderName);
-        $mail->addAddress($to);
-
         if (is_string($file) && $file !== '' && is_file($file) && is_readable($file)) {
             $mail->addAttachment($file);
         }
@@ -131,6 +127,74 @@ function sendEmail($to, $subject, $body, $file = null)
         error_log('KarmaSetu Mailer failure: ' . $e->getMessage());
         return false;
     }
+}
+
+function sendEmail($to, $subject, $body, $file = null)
+{
+    global $last_mail_error;
+    $last_mail_error = '';
+
+    $to = trim((string) $to);
+    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        $last_mail_error = 'Invalid recipient email address.';
+        return false;
+    }
+
+    $setup = createConfiguredMailer(readMailerEnv());
+    if ($setup === null) {
+        return false;
+    }
+
+    [$mail, , , $password] = $setup;
+    try {
+        $mail->addAddress($to);
+    } catch (\Throwable $e) {
+        $last_mail_error = 'Invalid recipient email address.';
+        return false;
+    }
+
+    return dispatchMailerMessage($mail, $password, $subject, $body, $file);
+}
+
+function sendBatchEmail($recipients, $subject, $body)
+{
+    global $last_mail_error;
+    $last_mail_error = '';
+
+    if (!is_array($recipients) || empty($recipients)) {
+        return true;
+    }
+
+    $validRecipients = [];
+    foreach ($recipients as $email) {
+        $clean = strtolower(trim((string) $email));
+        if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+            $validRecipients[$clean] = $clean;
+        }
+    }
+
+    if (empty($validRecipients)) {
+        return true;
+    }
+
+    $setup = createConfiguredMailer(readMailerEnv());
+    if ($setup === null) {
+        return false;
+    }
+
+    [$mail, $fromEmail, $senderName, $password] = $setup;
+    try {
+        $mail->addAddress($fromEmail, $senderName);
+        foreach ($validRecipients as $bccEmail) {
+            $mail->addBCC($bccEmail);
+        }
+    } catch (\Throwable $e) {
+        $last_mail_error = 'Unable to add batch recipients.';
+        error_log('KarmaSetu Mailer batch error: ' . $e->getMessage());
+        return false;
+    }
+
+    return dispatchMailerMessage($mail, $password, $subject, $body);
 }
 
 function getMailError()

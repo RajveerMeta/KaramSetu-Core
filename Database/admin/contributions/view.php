@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../../includes/functions.php';
 requireAdmin();
 require_once __DIR__ . '/../../db_config.php';
+require_once __DIR__ . '/../../../includes/notifications.php';
 
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     header('Location: ' . baseUrl('admin/contributions/index.php'));
@@ -62,6 +63,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action'])) {
                     awardKarmaPoints($donorUserId, $points, 'donation_money', $id, "Karma points for ₹" . number_format((float)$row['monetary_amount'], 2) . " donation to " . ($row['ngo_name'] ?? 'NGO'));
                 }
                 mysqli_commit($con);
+                notifyContributionStatusUpdated($con, $id, 'Completed', ($donorUserId > 0 ? (int)$points : 0));
                 $_SESSION['admin_contrib_message'] = "Payment marked as completed successfully!" . ($points > 0 && $donorUserId > 0 ? " Awarded $points Karma points." : "");
                 $_SESSION['admin_contrib_type'] = 'success';
             } else {
@@ -82,6 +84,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action'])) {
                     awardKarmaPoints($donorUserId, $points, 'donation_resource', $id, "Karma points for " . ucfirst($cType) . " donation to " . ($row['ngo_name'] ?? 'NGO'));
                 }
                 mysqli_commit($con);
+                notifyContributionStatusUpdated($con, $id, 'Completed', ($donorUserId > 0 ? (int)$points : 0));
                 $_SESSION['admin_contrib_message'] = ucfirst($cType) . " donation verified successfully!" . ($donorUserId > 0 ? " Awarded 50 Karma points." : "");
                 $_SESSION['admin_contrib_type'] = 'success';
             } else {
@@ -105,6 +108,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action'])) {
                 }
             }
             mysqli_commit($con);
+            notifyContributionStatusUpdated($con, $id, 'Refunded / Cancelled', $reversed ? -(int)($row['karma_points_awarded'] ?? 0) : 0);
             $_SESSION['admin_contrib_message'] = "Contribution has been cancelled/refunded." . ($reversed ? " Awarded Karma points have been reversed." : "");
             $_SESSION['admin_contrib_type'] = 'success';
         } else {

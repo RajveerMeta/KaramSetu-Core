@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/functions.php';
 requireNgo();
 require_once __DIR__ . '/../Database/db_config.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 ob_start();
 
@@ -73,6 +74,7 @@ if ($ngo_id > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST
                             }
                         }
                         mysqli_commit($con);
+                        notifyContributionStatusUpdated($con, $targetId, 'Received', $awarded);
                         $_SESSION['ngo_donation_msg'] = ucfirst($cType) . " contribution marked as received!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : "");
                         $_SESSION['ngo_donation_type'] = 'success';
                     } else {
@@ -102,6 +104,7 @@ if ($ngo_id > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST
                             }
                         }
                         mysqli_commit($con);
+                        notifyContributionStatusUpdated($con, $targetId, 'Completed', $awarded);
                         $_SESSION['ngo_donation_msg'] = ucfirst($cType) . " contribution marked as completed!" . ($awarded > 0 ? " Awarded $awarded Karma points to contributor." : "");
                         $_SESSION['ngo_donation_type'] = 'success';
                     } else {
@@ -130,6 +133,7 @@ if ($ngo_id > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST
                             }
                         }
                         mysqli_commit($con);
+                        notifyContributionStatusUpdated($con, $targetId, 'Cancelled', $reversed ? -(int)($cRow['karma_points_awarded'] ?? 0) : 0);
                         $_SESSION['ngo_donation_msg'] = "Contribution has been cancelled." . ($reversed ? " Awarded Karma points have been reversed." : "");
                         $_SESSION['ngo_donation_type'] = 'success';
                     } else {

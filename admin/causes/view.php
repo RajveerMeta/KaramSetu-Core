@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../includes/functions.php';
 requireAdmin();
 require_once __DIR__ . '/../../DataBase/db_config.php';
+require_once __DIR__ . '/../../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -27,7 +28,9 @@ if (isset($_POST['update_status'])) {
                       WHERE id = $causeId
                       AND status IN ('active', 'suspended')";
 
-        mysqli_query($con, $updateSql);
+        if (mysqli_query($con, $updateSql) && mysqli_affected_rows($con) > 0) {
+            notifyCauseStatusChanged($con, $causeId, $newStatus);
+        }
     }
 
     header('Location: ' . baseUrl('admin/causes/view.php?id=' . $causeId));

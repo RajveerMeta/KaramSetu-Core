@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/functions.php';
 requireNgo();
 require_once __DIR__ . '/../Database/db_config.php';
+require_once __DIR__ . '/../includes/notifications.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -142,6 +143,7 @@ if (isset($_POST['create_cause'])) {
                         mysqli_query($con, "INSERT INTO cause_accepted_types (cause_id, contribution_type) VALUES ($new_cause_id, '$type')");
                     }
                 }
+                notifyCauseUploaded($con, $new_cause_id);
                 $successMsg = "Cause created successfully!";
 
                 $title = "";

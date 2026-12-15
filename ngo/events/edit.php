@@ -42,18 +42,18 @@ if (isset($_SESSION['user_id'])) {
         // Update Event
         if (isset($_POST['update_event'])) {
 
-            $eventId = (int) $_POST['event_id'];
+            $eventId = (int) ($_POST['event_id'] ?? 0);
 
-            $title = $_POST['title'];
-            $category = $_POST['category'];
-            $location = $_POST['location'];
-            $event_date = $_POST['event_date'];
-            $start_time = $_POST['start_time'];
-            $end_time = $_POST['end_time'];
-            $max_participants = $_POST['max_participants'];
-            $short_desc = $_POST['short_desc'];
-            $long_desc = $_POST['long_desc'];
-            $entry_fee = $_POST['entry_fee'];
+            $title = trim((string) ($_POST['title'] ?? ''));
+            $category = trim((string) ($_POST['category'] ?? ''));
+            $location = trim((string) ($_POST['location'] ?? ''));
+            $event_date = trim((string) ($_POST['event_date'] ?? ''));
+            $start_time = trim((string) ($_POST['start_time'] ?? ''));
+            $end_time = trim((string) ($_POST['end_time'] ?? ''));
+            $max_participants = trim((string) ($_POST['max_participants'] ?? ''));
+            $short_desc = trim((string) ($_POST['short_desc'] ?? ''));
+            $long_desc = trim((string) ($_POST['long_desc'] ?? ''));
+            $entry_fee = trim((string) ($_POST['entry_fee'] ?? '0'));
 
             // Handle empty values
             if ($start_time == '') {
@@ -81,7 +81,7 @@ if (isset($_SESSION['user_id'])) {
                 $event_status = 'upcoming';
             }
 
-            if (trim((string)$title) === '' || trim((string)$category) === '' || trim((string)$location) === '' || trim((string)$event_date) === '' || trim((string)$short_desc) === '') {
+            if ($title === '' || $category === '' || $location === '' || $event_date === '' || $short_desc === '') {
                 $errorMsg = "Please fill in all required fields!";
             } elseif (!is_numeric($entry_fee) || (float)$entry_fee < 0) {
                 $errorMsg = "Entry fee must be a valid non-negative number!";
@@ -97,44 +97,62 @@ if (isset($_SESSION['user_id'])) {
                                WHERE id = $eventId
                                AND ngo_id = $ngo_id";
 
-            $checkResult = mysqli_query($con, $checkQuery);
+                $checkResult = mysqli_query($con, $checkQuery);
 
-            if ($checkResult && mysqli_num_rows($checkResult) > 0) {
+                if ($checkResult && mysqli_num_rows($checkResult) > 0) {
+                    $entryFeeParam = (float) $entry_fee;
+                    $maxParticipantsParam = ($max_participants === NULL) ? null : (int) $max_participants;
 
-                // Update Query
-                $updateQuery = "UPDATE events SET
-                                title = '$title',
-                                category = '$category',
-                                location = '$location',
-                                event_date = '$event_date',
-                                start_time = " . ($start_time === NULL ? "NULL" : "'$start_time'") . ",
-                                end_time = " . ($end_time === NULL ? "NULL" : "'$end_time'") . ",
-                                entry_fee = '$entry_fee',
-                                max_participants = " . ($max_participants === NULL ? "NULL" : "'$max_participants'") . ",
-                                short_description = '$short_desc',
-                                detailed_description = " . ($long_desc === NULL ? "NULL" : "'$long_desc'") . ",
-                                status = '$event_status'
-                                WHERE id = $eventId
-                                AND ngo_id = $ngo_id";
+                    $upStmt = mysqli_prepare($con, "UPDATE events SET
+                                    title = ?,
+                                    category = ?,
+                                    location = ?,
+                                    event_date = ?,
+                                    start_time = ?,
+                                    end_time = ?,
+                                    entry_fee = ?,
+                                    max_participants = ?,
+                                    short_description = ?,
+                                    detailed_description = ?,
+                                    status = ?
+                                    WHERE id = ?
+                                    AND ngo_id = ?");
 
-                if (mysqli_query($con, $updateQuery)) {
+                    $updated = false;
+                    if ($upStmt) {
+                        mysqli_stmt_bind_param(
+                            $upStmt,
+                            "ssssssdisssii",
+                            $title,
+                            $category,
+                            $location,
+                            $event_date,
+                            $start_time,
+                            $end_time,
+                            $entryFeeParam,
+                            $maxParticipantsParam,
+                            $short_desc,
+                            $long_desc,
+                            $event_status,
+                            $eventId,
+                            $ngo_id
+                        );
+                        $updated = mysqli_stmt_execute($upStmt);
+                        mysqli_stmt_close($upStmt);
+                    }
 
-    $_SESSION['successMsg'] = "Event updated successfully!";
+                    if ($updated) {
+                        $_SESSION['successMsg'] = "Event updated successfully!";
 
-    header("Location: " . baseUrl('ngo/events/index.php'));
-    exit();
+                        header("Location: " . baseUrl('ngo/events/index.php'));
+                        exit();
+                    } else {
+                        $errorMsg = "Event update failed!";
+                    }
 
-} else {
-
-    $errorMsg = "Event update failed!";
-
-}
-
-            } else {
-
-                $errorMsg = "Event not found!";
-
-            }
+                } else {
+                    $errorMsg = "Event not found!";
+                }
             }
         }
 

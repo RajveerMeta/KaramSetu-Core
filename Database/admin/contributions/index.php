@@ -57,13 +57,16 @@ if (in_array($type, $allowedTypes)) {
 }
 
 if ($status == 'completed') {
-    $where .= " AND c.payment_status = 'completed'
-                AND c.fulfillment_status IN ('received', 'completed')";
+    $where .= " AND c.payment_status != 'failed'
+                AND c.fulfillment_status IN ('received', 'completed')
+                AND (c.contribution_type != 'money' OR c.payment_status = 'completed')";
 } elseif ($status == 'pending') {
-    $where .= " AND (
-        c.payment_status = 'pending'
-        OR c.fulfillment_status = 'pending'
-    )";
+    $where .= " AND c.payment_status != 'failed'
+                AND c.fulfillment_status != 'cancelled'
+                AND (
+                    c.payment_status = 'pending'
+                    OR c.fulfillment_status = 'pending'
+                )";
 } elseif ($status == 'cancelled') {
     $where .= " AND (
         c.payment_status = 'failed'
@@ -153,13 +156,15 @@ $result = mysqli_query($con, $sql);
 /* Summary status counts */
 $statusSql = "SELECT
     SUM(CASE
-        WHEN payment_status = 'completed'
+        WHEN payment_status != 'failed'
         AND fulfillment_status IN ('received', 'completed')
+        AND (contribution_type != 'money' OR payment_status = 'completed')
         THEN 1 ELSE 0
     END) AS completed_total,
     SUM(CASE
-        WHEN payment_status = 'pending'
-        OR fulfillment_status = 'pending'
+        WHEN payment_status != 'failed'
+        AND fulfillment_status != 'cancelled'
+        AND (payment_status = 'pending' OR fulfillment_status = 'pending')
         THEN 1 ELSE 0
     END) AS pending_total,
     SUM(CASE
@@ -183,8 +188,8 @@ function contributionStatus($paymentStatus, $fulfillmentStatus)
     }
 
     if (
-        $paymentStatus == 'completed' &&
-        in_array($fulfillmentStatus, ['received', 'completed'])
+        in_array($paymentStatus, ['completed', 'not_applicable'], true) &&
+        in_array($fulfillmentStatus, ['received', 'completed'], true)
     ) {
         return 'Completed';
     }
